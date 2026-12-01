@@ -57,9 +57,9 @@ extension WorkNode {
         switch displayStatus {
         case .merged: return Color(.sRGB, red: 130 / 255, green: 80 / 255, blue: 223 / 255, opacity: 1)
         case .ready, .done: return .green
-        case .failing: return .red
+        case .failing, .closed: return .red
         case .passing: return .blue
-        case .pending, .closed: return .orange
+        case .pending: return .orange
         case .open, .draft, nil: return .secondary
         }
     }
