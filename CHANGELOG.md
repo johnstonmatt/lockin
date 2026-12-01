@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.1](https://github.com/johnstonmatt/lockin/compare/v1.4.0...v1.4.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* show closed PR badges in red ([47c4f4c](https://github.com/johnstonmatt/lockin/commit/47c4f4c2e80ecde0b13de9ad0c3f1fd5dd1da0b7))
+
 ## [1.4.0](https://github.com/johnstonmatt/lockin/compare/v1.3.0...v1.4.0) (2026-11-27)
 
 
