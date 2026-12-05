@@ -1,0 +1,31 @@
+name: Scripts
+
+# Runs only when a shell script changes.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Scripts/**/*.sh"
+      - install-app
+      - .github/workflows/scripts.yml
+  pull_request:
+    paths:
+      - "Scripts/**/*.sh"
+      - install-app
+      - .github/workflows/scripts.yml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  parse:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Shell scripts parse
+        run: for f in Scripts/*.sh install-app; do bash -n "$f"; done
