@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.5.0](https://github.com/johnstonmatt/lockin/compare/v1.4.1...v1.5.0) (2026-12-05)
+
+
+### Features
+
+* add Refresh All to the Refresh menu ([e0a27c6](https://github.com/johnstonmatt/lockin/commit/e0a27c6abeae473ed66f779f8eb147cc92162900))
+
+
+### Bug Fixes
+
+* **import:** report rate limits as rate limits ([3194ee9](https://github.com/johnstonmatt/lockin/commit/3194ee9604a7e5d8bf654fff1dcc72a0fb3a6190))
+
+
+### Performance
+
+* **import:** fetch Linear issues and GitHub PRs concurrently ([62d529d](https://github.com/johnstonmatt/lockin/commit/62d529d17c42b1b320eb1987e107dafb2b74538c))
+
 ## [1.4.1](https://github.com/johnstonmatt/lockin/compare/v1.4.0...v1.4.1) (2026-12-01)
 
 
