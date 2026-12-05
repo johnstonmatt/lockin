@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.6.0](https://github.com/johnstonmatt/lockin/compare/v1.5.0...v1.6.0) (2026-12-05)
+
+
+### Features
+
+* **work:** add Collapse All and Expand All controls ([012f629](https://github.com/johnstonmatt/lockin/commit/012f629f828acf78fe96e2a33ccdb288e06251e6))
+
+
+### Bug Fixes
+
+* **build:** record the SDK version in locally built apps ([ed71e4a](https://github.com/johnstonmatt/lockin/commit/ed71e4a5f2f11a188bcba374f243d871a2cc1f29))
+* **cli:** lock values shared with callbacks ([1aaf36f](https://github.com/johnstonmatt/lockin/commit/1aaf36fa9c892813726523fc43e39d657724fb4f))
+* **cli:** show usage errors' own messages ([6964e3d](https://github.com/johnstonmatt/lockin/commit/6964e3d6a23a04fd6652f631c2364ffaf3beadfd))
+* **session:** save phase changes before running hooks or changing blocking ([c856901](https://github.com/johnstonmatt/lockin/commit/c8569012f540afcea704bfd6d6856a77af65f06c))
+* **storage:** report an unreadable sessions folder and retry failed deletions ([3ecc1fe](https://github.com/johnstonmatt/lockin/commit/3ecc1fe36baa941e5a23de5a654f9358fabfbc2c))
+
+
+### Performance
+
+* **work:** avoid repeated scans when sequencing and merging the work graph ([e8f2e27](https://github.com/johnstonmatt/lockin/commit/e8f2e2793963233c8ac04c7e0a53c235bd5060ef))
+
+
+### Refactoring
+
+* **session:** make session actions throw so the app and CLI share their rules ([cb8b3aa](https://github.com/johnstonmatt/lockin/commit/cb8b3aa481f97eb762bdac309cfbf4cc93210bd0))
+* split Store, connections, storage and history views into files ([6ec88de](https://github.com/johnstonmatt/lockin/commit/6ec88deb18918d1f4e3f5dd467401cbc68a08c51))
+
 ## [1.5.0](https://github.com/johnstonmatt/lockin/compare/v1.4.1...v1.5.0) (2026-12-05)
 
 
