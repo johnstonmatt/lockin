@@ -12,7 +12,7 @@ open "dist/Lock In.app"
 
 Use the packaged app for browser Automation permissions and URL handling. Local builds are ad-hoc signed; set `CODESIGN_IDENTITY` to a Developer ID identity to sign with the Hardened Runtime. `./install-app` builds and moves the app into `/Applications`.
 
-The README screenshots in `docs/images` are rendered from sample data by `Scripts/readme-screenshots.zsh`. Run it from a terminal that has Screen Recording permission, because the test captures its own window.
+The README screenshots in `docs/images` come from `Scripts/readme-screenshots.zsh`, which builds the app, opens a copy of it on the sample data in `SampleData.swift`, and captures each page. Run it in dark mode, from a terminal that had Screen Recording permission when it launched.
 
 The code is split into three targets:
 
