@@ -31,7 +31,9 @@ struct PlannerView: View {
                 TextField("Hours", value: $store.plannedHours, format: .number).multilineTextAlignment(.center).textFieldStyle(.lockIn()).frame(width: 80)
                 Stepper("", value: $store.plannedHours, in: 0.25...24, step: 0.25).labelsHidden()
                 Spacer()
-                Text("Earns \(WorkStats.format(store.journal.hours * 3600 * WorkLog.breakRate)) of break").font(.caption).foregroundStyle(.secondary)
+                let minutes = store.profile.breakMinutesPerHour
+                Text(minutes > 0 ? "Earns \(WorkStats.format(store.journal.hours * Double(minutes) * 60)) of break" : WorkLog.breakRateText(minutesPerHour: 0))
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Text("The timer counts work only. Breaks and justified pauses extend the session. Earned break time belongs to this session and does not carry forward.").font(.caption).foregroundStyle(.secondary)
             Toggle("Hardcore Mode", isOn: $store.lockSession).toggleStyle(.checkbox)

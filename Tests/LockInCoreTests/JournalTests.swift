@@ -29,6 +29,16 @@ final class JournalTests: XCTestCase {
         XCTAssertFalse(log.takeBreak(at: start))
         XCTAssertEqual(log.phase, .work)
     }
+    func testBreaksAreEarnedAtTheSessionsRate() {
+        var log = makeLog()
+        log.breakMinutesPerHour = 15
+        XCTAssertEqual(log.breakBalance(at: start.addingTimeInterval(3600)), 900)
+        XCTAssertEqual(log.breakRateText, "15m of break per hour worked")
+        log.breakMinutesPerHour = 0
+        XCTAssertEqual(log.breakBalance(at: start.addingTimeInterval(3600)), 0)
+        XCTAssertFalse(log.takeBreak(at: start.addingTimeInterval(3600)))
+        XCTAssertEqual(log.breakRateText, "Earns no break time")
+    }
     func testBreakSpendsOnlyElapsedTimeAndResumesAutomatically() {
         var log = makeLog()
         XCTAssertTrue(log.takeBreak(at: start.addingTimeInterval(7200)))

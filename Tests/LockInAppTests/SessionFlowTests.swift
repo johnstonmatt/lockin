@@ -181,6 +181,19 @@ final class SessionFlowTests: StoreTestCase {
         XCTAssertNil(relaunched.journal.resumeAfterUpdateID)
         XCTAssertEqual(relaunched.workLog?.intervals.filter { $0.kind == .pause }.count, 1)
     }
+    @MainActor func testSessionsKeepTheBreakRateTheyStartedWith() throws {
+        let store = makeStore()
+        store.updateProfile { $0.breakMinutesPerHour = 0 }
+        try store.start()
+        XCTAssertEqual(store.workLog?.breakMinutesPerHour, 0)
+        advance(store, by: 3600)
+        XCTAssertThrowsError(try store.takeBreak()) { XCTAssertEqual($0.localizedDescription, "This session doesn't earn breaks.") }
+        // Settings can't change mid-session, but a hand-edited settings.json can.
+        store.state.profiles[0].breakMinutesPerHour = 15
+        store.persist()
+        XCTAssertEqual(store.workLog?.breakBalance(at: clock.now), 0)
+        XCTAssertEqual(makeStore().workLog?.breakMinutesPerHour, 0, "a relaunch reads the rate the session started with")
+    }
     @MainActor func testRelaunchCountsTimeTheAppWasNotRunningAsAPause() throws {
         _ = startedStore(tasks: ["Work"])
         let started = clock.now

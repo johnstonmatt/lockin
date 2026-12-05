@@ -32,7 +32,7 @@ The target measures time spent working. Breaks and pauses do not count toward it
 
 | Action | What happens |
 | --- | --- |
-| Work | Earn five minutes of break time per hour, continuously. Two hours of work earns ten minutes. |
+| Work | Earn break time continuously: five minutes per hour by default, so two hours of work earns ten minutes. Choose 0, 5, 10, or 15 minutes per hour in **Settings → Your rhythm**. Each session keeps the rate it started with. |
 | Take an earned break | Spend the balance. Return early to keep unused time; work resumes automatically when it runs out. |
 | Pause | Give a written reason. The work timer and break balance both stop. |
 | Reach the target | Continue into overtime, with blocking and break earnings still active. Choose **Finish session** when done. |

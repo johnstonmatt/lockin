@@ -11,6 +11,8 @@ public struct Profile: Identifiable, Equatable, Sendable {
     public var symbol = "mountain.2"
     public var websites = ["reddit.com", "youtube.com", "x.com", "instagram.com", "facebook.com"]
     public var blockingMode: BlockingMode = .block
+    /// Copied onto each session this profile starts; see `WorkLog.breakMinutesPerHour`.
+    public var breakMinutesPerHour = WorkLog.defaultBreakMinutesPerHour
     /// Shell scripts keyed by `HookEvent.rawValue`, the names settings.json uses.
     public var hooks: [String: String] = [:]
     public var passwordSalt: String?

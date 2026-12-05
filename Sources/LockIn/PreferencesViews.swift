@@ -43,7 +43,14 @@ struct PreferencesView: View {
         }
         Card {
             Label("Your rhythm", systemImage: "timer").font(.headline)
-            Text("Set your work target when planning each session. Work earns \(WorkLog.breakRateText); pauses require a written reason and do not spend your balance.")
+            Picker("Breaks earned per hour of work", selection: Binding(get: { store.profile.breakMinutesPerHour },
+                                                                      set: { value in store.updateProfile { $0.breakMinutesPerHour = value } })) {
+                // A rate set by hand in settings.json is listed too, so the picker never shows a blank selection.
+                ForEach(Set(WorkLog.breakMinuteChoices + [store.profile.breakMinutesPerHour]).sorted(), id: \.self) {
+                    Text($0 == 0 ? "None" : "\($0) minutes").tag($0)
+                }
+            }.frame(maxWidth: 360).disabled(!store.canEdit)
+            Text("Set your work target when planning each session. Pauses require a written reason and do not spend your balance.")
                 .font(.callout).foregroundStyle(.secondary)
             Text("Each session is saved as JSON in ~/.lockin/sessions, with its tasks, breaks, pauses and events. Profiles and your plan are in ~/.lockin/settings.json. The formats are documented as JSON Schemas in the Lock In repository.").font(.caption).foregroundStyle(.secondary)
         }
