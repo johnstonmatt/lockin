@@ -30,4 +30,4 @@ On-disk types live in `FileFormat`, separately from application models. `Storage
 
 `fix:` commits bump the patch version, `feat:` commits bump the minor, and breaking changes (`feat!:` or a `BREAKING CHANGE:` footer) bump the major. A `Release-As: x.y.z` commit footer requests that specific version.
 
-Maintainers configure Apple signing secrets with `./Scripts/setup-release.ts`, which requires Deno and the GitHub CLI. It validates the Developer ID certificate and App Store Connect API key before storing repository secrets.
+Maintainers set the Apple signing secrets as repository secrets: `MACOS_CERTIFICATE`, `MACOS_CERTIFICATE_PASSWORD`, `MACOS_SIGN_IDENTITY`, `APPLE_API_KEY`, `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`. The release workflow fails early when one is missing.

@@ -20,7 +20,7 @@ jobs:
   # release-please rather than in build-macos because by the time build-macos
   # starts, the tag and draft release already exist, and failing there leaves
   # a draft to clean up. Failing here means no release PR, and so no release,
-  # until ./Scripts/setup-release.ts has stored the secrets.
+  # until the repository secrets below are set.
   #
   # MACOS_CERTIFICATE_PASSWORD isn't checked: a .p12 exported without a
   # password is valid, and Actions can't tell an empty secret from a missing
@@ -43,7 +43,7 @@ jobs:
             [ -n "${!name}" ] || missing+=("$name")
           done
           if [ ${#missing[@]} -gt 0 ]; then
-            echo "::error::Missing secrets: ${missing[*]}. Releases must be signed and notarized; run ./Scripts/setup-release.ts."
+            echo "::error::Missing secrets: ${missing[*]}. Releases must be signed and notarized."
             exit 1
           fi
           echo "Signing secrets are set."
