@@ -182,7 +182,7 @@ final class SessionFlowTests: StoreTestCase {
         XCTAssertEqual(relaunched.workLog?.intervals.filter { $0.kind == .pause }.count, 1)
     }
     @MainActor func testRelaunchCountsTimeTheAppWasNotRunningAsAPause() throws {
-        let store = startedStore(tasks: ["Work"])
+        _ = startedStore(tasks: ["Work"])
         let started = clock.now
         clock.advance(by: 15)
         let quick = makeStore()
