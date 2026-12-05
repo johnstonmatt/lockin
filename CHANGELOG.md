@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.7.0](https://github.com/johnstonmatt/lockin/compare/v1.6.0...v1.7.0) (2026-12-05)
+
+
+### Features
+
+* **work:** collapse only the outermost issues with Collapse All ([c3c6283](https://github.com/johnstonmatt/lockin/commit/c3c6283cb23d5f4d8861f29198be24b63e6fcb26))
+* **work:** copy a work item's URL from its details ([2b7f7bf](https://github.com/johnstonmatt/lockin/commit/2b7f7bfc699ce3e0d3cd4df89052930d936b96c4))
+
+
+### Documentation
+
+* add work tracking to intro ([964f116](https://github.com/johnstonmatt/lockin/commit/964f11629085c9a7304a6274a3b3e17da70ab270))
+* fix intro ([2b84d13](https://github.com/johnstonmatt/lockin/commit/2b84d13e47a49732d188778f41ee25d1cb5f34ee))
+
 ## [1.6.0](https://github.com/johnstonmatt/lockin/compare/v1.5.0...v1.6.0) (2026-12-05)
 
 
