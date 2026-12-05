@@ -44,7 +44,7 @@ enum WorkConnections {
                 throw LockInError("Add your Linear personal API key in Connections first.")
             }
             return try await linear(key: key).fetch(input)
-        }, enrichGitHub: { try await github(token: GitHubToken()).enrich($0) })
+        }, enrichGitHub: { try await github(token: GitHubToken.shared ?? GitHubToken()).enrich($0) })
     }
 
     static func linear(key: String) -> LinearGraphClient {
@@ -114,9 +114,12 @@ enum WorkConnections {
     }
 }
 
-/// The token gh is signed in with, read on the first GitHub request of an import and reused for the rest of it.
-/// gh keeps storing and renewing it; Lock In holds it only in memory, for one import.
+/// The token gh is signed in with, read on the first GitHub request of an import, or of a Refresh All, and reused
+/// for the rest of it. gh keeps storing and renewing it; Lock In holds it only in memory, for that one run.
 actor GitHubToken {
+    /// Bound for the length of a Refresh All, so all of its imports share one read of the token.
+    @TaskLocal static var shared: GitHubToken?
+
     private var read: Task<String, Error>?
 
     func value() async throws -> String {

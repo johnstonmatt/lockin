@@ -25,7 +25,7 @@ struct WorkView: View {
     private var source: Source { Source(graph: store.sessionGraph, sessionIDs: store.sessionWorkIDs) }
     private var selected: WorkNode? { selection.flatMap { presentation.nodes[$0] } }
     private var relevantImports: [WorkImport] {
-        store.workGraph.imports.filter { !presentation.sessionIDs.isDisjoint(with: $0.nodeIDs) }
+        store.sessionImports
     }
 
     var body: some View {
@@ -84,6 +84,8 @@ struct WorkView: View {
                 Button { showConnections = true } label: { Image(systemName: "key") }
                     .help("Connections").accessibilityLabel("Connections")
                 Menu {
+                    Button("Refresh All") { store.refreshAllWork() }.keyboardShortcut("r")
+                    Divider()
                     ForEach(relevantImports) { imported in
                         let node = store.workGraph.nodes.first { $0.id == imported.id }
                         Button(node.map { "\($0.label) · \($0.title)" } ?? imported.url) {
