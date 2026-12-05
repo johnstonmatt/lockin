@@ -37,8 +37,11 @@ struct WorkPresentation {
     /// Sub-issues name the issue containing them; linked PRs carry no container label.
     let containerLabels: [String: String]
     let regionSummaries: [String: RegionSummary]
-    /// Issues the filter shows that have shown work inside them: what Collapse All collapses.
+    /// Issues the filter shows that have shown work inside them: the ones with a collapse toggle.
     let collapsibleIDs: Set<String>
+    /// Collapsible issues inside no other collapsible issue: what Collapse All collapses, so expanding one
+    /// shows its sub-issues as they were.
+    let outermostCollapsibleIDs: Set<String>
     private let sessionWork: Set<String>
 
     init(graph: WorkGraph, sessionIDs: Set<String> = [], filter: WorkFilter, collapsed: Set<String>) {
@@ -61,6 +64,9 @@ struct WorkPresentation {
         collapsibleIDs = Set(hierarchy.children.keys.filter {
             shown.contains($0) && !hierarchy.descendants($0).isDisjoint(with: shown)
         })
+        outermostCollapsibleIDs = collapsibleIDs.filter { [collapsibleIDs] id in
+            sequence(first: id, next: { hierarchy.parent[$0] }).dropFirst().allSatisfy { !collapsibleIDs.contains($0) }
+        }
         rows = WorkListLayout(graph: graph, filter: filter, collapsed: collapsed, hierarchy: hierarchy).rows
         layout = WorkGraphLayout(graph: graph, filter: filter, collapsed: collapsed,
                                  hierarchy: hierarchy, dependencies: dependencies)

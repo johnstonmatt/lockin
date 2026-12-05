@@ -110,14 +110,14 @@ struct WorkView: View {
         }.padding(20)
     }
 
-    /// Collapse All folds every issue with work inside it, leaving top-level work; Expand All shows everything.
+    /// Collapse All folds the outermost issues, leaving top-level work; Expand All shows everything.
     private var collapseControls: some View {
         ControlGroup {
-            Button { collapsed.formUnion(presentation.collapsibleIDs) } label: {
+            Button { collapsed.formUnion(presentation.outermostCollapsibleIDs) } label: {
                 Label("Collapse All", systemImage: "arrow.down.and.line.horizontal.and.arrow.up")
             }
             .help("Collapse all issues")
-            .disabled(presentation.collapsibleIDs.isSubset(of: collapsed))
+            .disabled(presentation.outermostCollapsibleIDs.isSubset(of: collapsed))
             Button { collapsed = [] } label: {
                 Label("Expand All", systemImage: "arrow.up.and.line.horizontal.and.arrow.down")
             }
