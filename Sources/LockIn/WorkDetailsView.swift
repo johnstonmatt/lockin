@@ -30,7 +30,15 @@ struct WorkDetailsView: View {
                         .foregroundStyle(node.graphStatusColor)
                 }
                 if let url = URL(string: node.url), ["https", "http"].contains(url.scheme ?? "") {
-                    Link("Open in \(node.kind.destination)", destination: url)
+                    HStack(spacing: 8) {
+                        Link("Open in \(node.kind.destination)", destination: url)
+                        Button {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(url.absoluteString, forType: .string)
+                        } label: { Image(systemName: "doc.on.doc") }
+                            .buttonStyle(.pointer(.plain)).foregroundStyle(.secondary)
+                            .help("Copy URL").accessibilityLabel("Copy URL")
+                    }
                 }
                 if inSession {
                     if store.workLog != nil {
