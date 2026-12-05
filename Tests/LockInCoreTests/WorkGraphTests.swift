@@ -3,6 +3,29 @@ import XCTest
 import LockInTestSupport
 
 final class WorkGraphTests: XCTestCase {
+    func testMergeUpdatesRepeatedNodesWithoutChangingOrderOrLosingFullImports() {
+        var graph = WorkGraph()
+        graph.nodes = [node("existing")]
+        var context = node("new")
+        context.context = true
+        context.title = "Refreshed title"
+        graph.merge(result([node("new"), context, node("existing")], []))
+        XCTAssertEqual(graph.nodes.map(\.id), ["existing", "new"])
+        XCTAssertEqual(graph.nodes[1].title, "Refreshed title")
+        XCTAssertFalse(graph.nodes[1].context)
+    }
+
+    func testSequencingRejectsLongCyclesAndSelfDependencies() {
+        var graph = WorkGraph()
+        let forward = [WorkEdge(from: "a", to: "b", kind: .depends, source: .stack),
+                       WorkEdge(from: "b", to: "c", kind: .depends, source: .stack)]
+        let backward = WorkEdge(from: "c", to: "a", kind: .depends, source: .branch)
+        let selfEdge = WorkEdge(from: "a", to: "a", kind: .depends, source: .linear)
+        graph.merge(result(["a", "b", "c"].map { node($0) }, forward + [backward, selfEdge]))
+        XCTAssertEqual(graph.sequencing.edges, forward)
+        XCTAssertEqual(Set(graph.sequencing.conflicts.map(\.id)), [backward.id, selfEdge.id])
+    }
+
     func testSessionNormalizationKeepsRootsInPlanAndActiveSession() {
         var graph = WorkGraph()
         graph.merge(result([node("root"), node("child"), node("pr")], [
