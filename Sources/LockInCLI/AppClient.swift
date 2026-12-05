@@ -82,10 +82,3 @@ enum AppClient {
         return reply.value
     }
 }
-
-/// A mutable value shared with a callback that runs on another thread or later on this one.
-/// Each use reads it only after the callback is done writing, which is why it can be `@unchecked Sendable`.
-final class Box<Value>: @unchecked Sendable {
-    var value: Value
-    init(_ value: Value) { self.value = value }
-}
