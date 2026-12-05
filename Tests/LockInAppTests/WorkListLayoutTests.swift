@@ -40,6 +40,16 @@ final class WorkListLayoutTests: XCTestCase {
         }
     }
 
+    func testCollapseAllCollapsesExactlyTheIssuesWithAToggle() {
+        for filter in WorkFilter.allCases {
+            let presentation = WorkPresentation(graph: graph(), filter: filter, collapsed: [])
+            let toggles = Set(presentation.rows.filter { $0.descendantCount > 0 }.map(\.id))
+            XCTAssertEqual(presentation.collapsibleIDs, toggles, "\(filter)")
+        }
+        let collapsed = WorkPresentation(graph: graph(), filter: .all, collapsed: ["root", "child"])
+        XCTAssertEqual(Set(collapsed.rows.map(\.id)), ["root", "base"], "only top-level work stays on screen")
+    }
+
     func testFiltersKeepIssueTreeAndFlattenPRsWithBreadcrumbs() {
         let issues = WorkListLayout(graph: graph(), filter: .issues, collapsed: []).rows
         XCTAssertEqual(issues.map(\.id), ["root", "child"])

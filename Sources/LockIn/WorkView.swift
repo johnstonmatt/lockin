@@ -101,12 +101,31 @@ struct WorkView: View {
                 Picker("View", selection: $mode) {
                     ForEach(WorkViewMode.allCases, id: \.self) { Text($0.rawValue + " View").tag($0) }
                 }.pickerStyle(.segmented).labelsHidden().frame(width: 220)
+                collapseControls.padding(.leading, 8)
                 Spacer()
                 Picker("Show", selection: $filter) {
                     ForEach(WorkFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }.pickerStyle(.segmented).frame(maxWidth: 270)
             }
         }.padding(20)
+    }
+
+    /// Collapse All folds every issue with work inside it, leaving top-level work; Expand All shows everything.
+    private var collapseControls: some View {
+        ControlGroup {
+            Button { collapsed.formUnion(presentation.collapsibleIDs) } label: {
+                Label("Collapse All", systemImage: "arrow.down.and.line.horizontal.and.arrow.up")
+            }
+            .help("Collapse all issues")
+            .disabled(presentation.collapsibleIDs.isSubset(of: collapsed))
+            Button { collapsed = [] } label: {
+                Label("Expand All", systemImage: "arrow.up.and.line.horizontal.and.arrow.down")
+            }
+            .help("Expand all issues")
+            .disabled(collapsed.isDisjoint(with: presentation.collapsibleIDs))
+        }
+        .labelStyle(.iconOnly)
+        .fixedSize()
     }
 
     private func toggleCollapsed(_ id: String) {
