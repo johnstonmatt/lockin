@@ -101,11 +101,11 @@ struct WorkView: View {
                 Picker("View", selection: $mode) {
                     ForEach(WorkViewMode.allCases, id: \.self) { Text($0.rawValue + " View").tag($0) }
                 }.pickerStyle(.segmented).labelsHidden().frame(width: 220)
-                collapseControls.padding(.leading, 8)
                 Spacer()
                 Picker("Show", selection: $filter) {
                     ForEach(WorkFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }.pickerStyle(.segmented).frame(maxWidth: 270)
+                collapseControls.padding(.leading, 8)
             }
         }.padding(20)
     }
