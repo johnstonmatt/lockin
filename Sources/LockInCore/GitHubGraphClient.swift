@@ -119,7 +119,7 @@ public struct GitHubGraphClient: Sendable {
         let pr: PR
         do { pr = try await get(PR.self, .pullRequest(reference)) }
         catch {
-            if error is CancellationError { throw error }
+            if error is CancellationError || error is RateLimitedError { throw error }
             throw LockInError("Couldn't read \(reference.key). Check GitHub sign-in and repository access. The saved graph is unchanged.")
         }
         guard var node = pr.node else { throw LockInError("GitHub returned an invalid pull request URL.") }

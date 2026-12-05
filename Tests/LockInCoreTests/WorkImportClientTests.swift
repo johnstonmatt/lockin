@@ -176,6 +176,11 @@ final class WorkImportClientTests: XCTestCase {
         XCTAssertEqual(calls.filter { $0.contains("/stacks/") }.count, 1)
         XCTAssertEqual(calls.filter { $0 == "repos/acme/app/pulls/11" }.count, 1)
     }
+    func testRateLimitOnAPRReadIsReportedAsARateLimit() async {
+        let client = GitHubGraphClient { _ in throw RateLimitedError(service: "GitHub") }
+        do { _ = try await client.enrich(seed()); XCTFail("Expected error") }
+        catch { XCTAssertTrue(error is RateLimitedError, "\(error)") }
+    }
     func testChecksCursorFollowsOnlyPagesThatHaveMore() throws {
         XCTAssertEqual(GitHubReadinessResponse.nextCursor(after: try readinessResponse(more: true)), "next")
         XCTAssertNil(GitHubReadinessResponse.nextCursor(after: try readinessResponse()))

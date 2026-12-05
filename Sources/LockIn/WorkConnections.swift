@@ -58,7 +58,8 @@ enum WorkConnections {
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let response = response as? HTTPURLResponse, response.statusCode == 200 else {
                 let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-                throw LockInError(code == 429 ? "Linear is rate limiting requests. Wait before refreshing." : "Linear request failed (HTTP \(code)). Check the key and connection.")
+                if code == 429 { throw RateLimitedError(service: "Linear") }
+                throw LockInError("Linear request failed (HTTP \(code)). Check the key and connection.")
             }
             return data
         }
@@ -107,7 +108,7 @@ enum WorkConnections {
         // GitHub signals both its primary and secondary limits with 403 or 429 and these headers.
         if code == 429 || (code == 403 && (http?.value(forHTTPHeaderField: "x-ratelimit-remaining") == "0"
                                           || http?.value(forHTTPHeaderField: "retry-after") != nil)) {
-            throw LockInError("GitHub is rate limiting requests. Wait before refreshing.")
+            throw RateLimitedError(service: "GitHub")
         }
         throw LockInError("GitHub couldn't read this repository. Run gh auth login and check repository access.")
     }
