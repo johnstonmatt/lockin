@@ -39,7 +39,10 @@ public final class StorageWriter {
         // Sessions removed from the journal, e.g. by undoing a backfill. Only files this writer knows are removed.
         let current = Set(journal.sessions.map(\.id))
         for id in written.keys where !current.contains(id) {
-            if let url = files[id] { try? manager.removeItem(at: url) }
+            if let url = files[id] {
+                do { try manager.removeItem(at: url) }
+                catch where Storage.isMissingFile(error) { }
+            }
             written[id] = nil; files[id] = nil
         }
         let settings = SettingsFile(preferences: preferences, journal: journal)
