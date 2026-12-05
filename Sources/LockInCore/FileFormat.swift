@@ -99,6 +99,8 @@ public struct SessionFile: Codable, Equatable {
     /// the time after this into a pause, since nothing was counting.
     public var checkpointAt: Date?
     public var targetSeconds: Double
+    /// Absent in files written before the rate was configurable; those sessions earned the default.
+    public var breakMinutesPerHour: Int?
     public var finishedNaturally: Bool
     public var endReason: String?
     public var reviewed: Bool
@@ -109,14 +111,15 @@ public struct SessionFile: Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case schema = "$schema", schemaVersion = "schema_version", id, startedAt = "started_at", endedAt = "ended_at"
         case checkpointAt = "checkpoint_at", targetSeconds = "target_seconds", finishedNaturally = "finished_naturally"
+        case breakMinutesPerHour = "break_minutes_per_hour"
         case endReason = "end_reason", reviewed, tasks, intervals, events
     }
 
     public init(_ log: WorkLog, checkpoint: Date?) {
         id = log.id; startedAt = log.startedAt; endedAt = log.endedAt
         checkpointAt = log.endedAt == nil ? checkpoint : nil
-        targetSeconds = log.targetSeconds; finishedNaturally = log.finishedNaturally
-        endReason = log.endReason; reviewed = log.reviewed
+        targetSeconds = log.targetSeconds; breakMinutesPerHour = log.breakMinutesPerHour
+        finishedNaturally = log.finishedNaturally; endReason = log.endReason; reviewed = log.reviewed
         tasks = log.todos.map(TaskRecord.init); intervals = log.intervals.map(IntervalRecord.init)
         events = log.events.map(EventRecord.init)
     }
@@ -124,6 +127,7 @@ public struct SessionFile: Codable, Equatable {
     public var log: WorkLog {
         var log = WorkLog(todos: tasks.map(\.todo), targetSeconds: targetSeconds, now: startedAt)
         log.id = id; log.endedAt = endedAt; log.finishedNaturally = finishedNaturally
+        log.breakMinutesPerHour = breakMinutesPerHour ?? WorkLog.defaultBreakMinutesPerHour
         log.endReason = endReason; log.reviewed = reviewed
         log.intervals = intervals.map(\.interval)
         log.events = events.map(\.event)
@@ -262,6 +266,8 @@ public struct ProfileRecord: Codable, Equatable {
     public var symbol: String
     public var websites: [String]
     public var blockingMode: Mode
+    /// Absent in settings written before the rate was configurable.
+    public var breakMinutesPerHour: Int?
     /// Shell scripts by event: start, stop, overtime, break, resume, pause.
     public var hooks: [String: String]
     public var passwordSalt: String?
@@ -269,12 +275,14 @@ public struct ProfileRecord: Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case id, name, symbol, websites, blockingMode = "blocking_mode", hooks
+        case breakMinutesPerHour = "break_minutes_per_hour"
         case passwordSalt = "password_salt", passwordHash = "password_hash"
     }
 
     init(_ profile: Profile) {
         id = profile.id; name = profile.name; symbol = profile.symbol; websites = profile.websites
         blockingMode = profile.blockingMode == .block ? .block : .allow
+        breakMinutesPerHour = profile.breakMinutesPerHour
         hooks = profile.hooks; passwordSalt = profile.passwordSalt; passwordHash = profile.passwordHash
     }
 
@@ -282,6 +290,7 @@ public struct ProfileRecord: Codable, Equatable {
         var profile = Profile(name: name, symbol: symbol)
         profile.id = id; profile.websites = websites
         profile.blockingMode = blockingMode == .block ? .block : .allow
+        profile.breakMinutesPerHour = breakMinutesPerHour ?? WorkLog.defaultBreakMinutesPerHour
         profile.hooks = hooks; profile.passwordSalt = passwordSalt; profile.passwordHash = passwordHash
         return profile
     }

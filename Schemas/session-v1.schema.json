@@ -17,6 +17,7 @@
       "description": "While the session is open, the last time Lock In confirmed it was running. If Lock In quits unexpectedly, the time after this becomes a pause."
     },
     "target_seconds": { "type": "number", "minimum": 0, "description": "The work target. Work beyond it is recorded as overtime." },
+    "break_minutes_per_hour": { "type": "integer", "minimum": 0, "maximum": 60, "description": "Break time earned per hour worked, copied from the profile when the session started. Absent means 5." },
     "finished_naturally": { "type": "boolean", "description": "True when the session was finished after reaching its target; false when it was ended early." },
     "end_reason": { "type": "string", "description": "Why the session was ended before its target." },
     "reviewed": { "type": "boolean", "description": "Whether the end-of-session review was saved." },

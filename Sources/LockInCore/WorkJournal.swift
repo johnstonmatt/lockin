@@ -115,6 +115,9 @@ public struct WorkLog: Identifiable, Equatable, Sendable {
     public var reviewed = false
     /// Notes recorded during the session with `lockin event add`, in the order they were added.
     public var events: [SessionEvent] = []
+    /// Break time earned per hour worked, copied from the profile when the session starts, so changing the profile
+    /// never changes the balance of a session already under way.
+    public var breakMinutesPerHour = WorkLog.defaultBreakMinutesPerHour
     public var phase: WorkPhase? { endedAt == nil ? intervals.last?.kind : nil }
     public init(todos: [Todo], targetSeconds: Double, now: Date) {
         self.todos = todos; self.targetSeconds = targetSeconds; startedAt = now
@@ -135,11 +138,17 @@ public struct WorkLog: Identifiable, Equatable, Sendable {
     }
     /// The phase to work in: regular work until the target is reached, overtime after.
     public func focusPhase(at now: Date) -> WorkPhase { targetReached(at: now) ? .overtime : .work }
-    /// Break time earned per second worked: five minutes an hour.
-    public static let breakRate = 1.0 / 12
-    /// "5 min of break per hour worked", from `breakRate`.
-    public static var breakRateText: String { "\(WorkStats.format(3600 * breakRate)) of break per hour worked" }
-    public func breakBalance(at now: Date) -> Double { max(0, worked(at: now) * Self.breakRate - seconds(.break, at: now)) }
+    public static let defaultBreakMinutesPerHour = 5
+    /// The rates a profile can choose. Zero is a session without breaks; the cap keeps breaks a reward for work.
+    public static let breakMinuteChoices = [0, 5, 10, 15]
+    /// Break time earned per second worked.
+    public var breakRate: Double { Double(breakMinutesPerHour) / 60 }
+    /// "5m of break per hour worked", or "Earns no break time" at zero.
+    public static func breakRateText(minutesPerHour: Int) -> String {
+        minutesPerHour > 0 ? "\(minutesPerHour)m of break per hour worked" : "Earns no break time"
+    }
+    public var breakRateText: String { Self.breakRateText(minutesPerHour: breakMinutesPerHour) }
+    public func breakBalance(at now: Date) -> Double { max(0, worked(at: now) * breakRate - seconds(.break, at: now)) }
     public mutating func transition(to phase: WorkPhase, at now: Date, reason: String? = nil) {
         guard endedAt == nil, self.phase != phase else { return }
         intervals[intervals.count - 1].end = now

@@ -61,6 +61,7 @@
         "symbol": { "type": "string", "description": "An SF Symbols name." },
         "websites": { "type": "array", "items": { "type": "string" }, "description": "Rules such as reddit.com or youtube.com/shorts. Subdomains match; paths match by prefix." },
         "blocking_mode": { "enum": ["block", "allow"], "description": "block: the websites are blocked. allow: everything except the websites is blocked." },
+        "break_minutes_per_hour": { "type": "integer", "minimum": 0, "maximum": 60, "description": "Break time a session earns per hour worked. Each session keeps the rate it started with. Absent means 5." },
         "hooks": {
           "type": "object",
           "description": "Shell scripts run through /bin/zsh, by event: start, stop, overtime, break, resume, pause.",

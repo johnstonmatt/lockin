@@ -138,7 +138,8 @@ import LockInCore
         guard JournalState.isValidTarget(hours: hours) else { throw LockInError("Use a work target between 0 and 24 hours.") }
         let todos = journal.plannedTasks
         guard todos.allSatisfy(\.validLink) else { throw LockInError("Use full web links (https://…) for tasks.") }
-        let log = WorkLog(todos: todos, targetSeconds: hours * 3600, now: clock())
+        var log = WorkLog(todos: todos, targetSeconds: hours * 3600, now: clock())
+        log.breakMinutesPerHour = profile.breakMinutesPerHour
         try commitJournal { $0.hours = hours; $0.sessions.append(log) }
         state.session = FocusSession(profile: profile, locked: lockSession)
         runHook(.start); persist(); tick()
@@ -193,7 +194,10 @@ import LockInCore
         try changePhase(hook: .break) { log, now in
             if log.phase == .break { throw NotApplicable("Already on a break.") }
             if log.phase == .pause { throw LockInError("Resume before taking a break.") }
-            guard log.takeBreak(at: now) else { throw LockInError("Work earns \(WorkLog.breakRateText). No break time is available yet.") }
+            guard log.takeBreak(at: now) else {
+                if log.breakMinutesPerHour == 0 { throw LockInError("This session doesn't earn breaks.") }
+                throw LockInError("Work earns \(log.breakRateText). No break time is available yet.")
+            }
         }
     }
     func resume() throws {

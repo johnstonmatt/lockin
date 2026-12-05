@@ -27,6 +27,7 @@ final class FileFormatTests: XCTestCase {
         _ = log.addEvent("Deployed to staging", at: start.addingTimeInterval(1000))
         _ = log.endEarly(reason: "Starting a new day", at: start.addingTimeInterval(4000))
         log.reviewed = true
+        log.breakMinutesPerHour = 10
         return log
     }
 
@@ -39,6 +40,7 @@ final class FileFormatTests: XCTestCase {
     func preferences() -> SavedState {
         var profile = Profile(name: "Deep work", symbol: "mountain.2")
         profile.blockingMode = .allow
+        profile.breakMinutesPerHour = 0
         profile.hooks = ["start": "say go", "stop": ""]
         profile.passwordSalt = "salt"; profile.passwordHash = "hash"
         var state = SavedState()
@@ -118,6 +120,20 @@ final class FileFormatTests: XCTestCase {
         XCTAssertEqual(file.preferences, preferences)
         journal.sessions = []
         XCTAssertEqual(file.journal, journal)
+    }
+
+    func testFilesWithoutABreakRateEarnTheDefault() throws {
+        var session = try JSONSerialization.jsonObject(with: FileFormat.encoder.encode(SessionFile(finishedSession(), checkpoint: nil))) as! [String: Any]
+        XCTAssertEqual(session.removeValue(forKey: "break_minutes_per_hour") as? Int, 10)
+        let log = try FileFormat.decode(SessionFile.self, from: JSONSerialization.data(withJSONObject: session), supported: FileFormat.sessionVersion).log
+        XCTAssertEqual(log.breakMinutesPerHour, 5)
+
+        var settings = try JSONSerialization.jsonObject(with: FileFormat.encoder.encode(SettingsFile(preferences: preferences(), journal: journal()))) as! [String: Any]
+        var profiles = settings["profiles"] as! [[String: Any]]
+        XCTAssertEqual(profiles[0].removeValue(forKey: "break_minutes_per_hour") as? Int, 0)
+        settings["profiles"] = profiles
+        let file = try FileFormat.decode(SettingsFile.self, from: JSONSerialization.data(withJSONObject: settings), supported: FileFormat.settingsVersion)
+        XCTAssertEqual(file.preferences.profiles[0].breakMinutesPerHour, 5)
     }
 
     func testTimestampsKeepMicroseconds() throws {

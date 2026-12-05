@@ -99,7 +99,7 @@ struct FocusView: View {
                 }
                 HStack {
                     Label("Break balance: " + WorkStats.clock(log.breakBalance(at: store.now)), systemImage: "cup.and.saucer")
-                    Spacer(); Text(WorkLog.breakRateText).font(.caption).foregroundStyle(.secondary)
+                    Spacer(); Text(log.breakRateText).font(.caption).foregroundStyle(.secondary)
                 }
                 if log.phase == .pause { Text(log.intervals.last?.reason ?? "").foregroundStyle(.secondary) }
                 SessionButtons(showStartNewDay: true)
@@ -144,7 +144,9 @@ struct SessionButtons: View {
                         .buttonStyle(.pointer(.borderedProminent)).tint(WorkPhase.overtime.color)
                 }
                 if log.phase?.isFocused == true {
-                    Button("Take earned break") { store.attempt { try store.takeBreak() } }.disabled(log.breakBalance(at: store.now) < 1)
+                    let available = log.breakBalance(at: store.now) >= 1
+                    Button("Take earned break") { store.attempt { try store.takeBreak() } }.disabled(!available)
+                        .help(available ? "" : "No break time available")
                     Button("Pause…") { openWindow.main(); store.requestPause() }
                 } else {
                     // Past the target, Finish session is the prominent action.
