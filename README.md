@@ -1,6 +1,6 @@
 # Lock In
 
-Lock In is a macOS app for putting in a set number of hours of focused work, and tracking how you spent that time.
+Lock In is a macOS app for putting in a set number of hours of focused work and tracking how you spent that time.
 
 You pick a target (say, 8 hours of work) and the tasks you mean to finish. Lock In blocks the websites and apps you chose until the target is reached. Breaks are earned as you work, at 5 minutes per hour, and don't count toward the target. Pauses stop the clock but ask for a written reason, so the timeline you review at the end of the day explains itself.
 
