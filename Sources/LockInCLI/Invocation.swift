@@ -21,9 +21,10 @@ enum Invocation: Equatable {
     case backfill(range: String)
 }
 
-struct UsageError: Error, Equatable {
+struct UsageError: LocalizedError, Equatable {
     let message: String
     init(_ message: String) { self.message = message }
+    var errorDescription: String? { message }
 }
 
 let usage = """
