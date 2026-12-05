@@ -257,16 +257,10 @@ public struct SettingsFile: Codable, Equatable {
 
 public struct ProfileRecord: Codable, Equatable {
     public enum Mode: String, Codable { case block, allow }
-    public struct App: Codable, Equatable {
-        public var name: String
-        public var bundleId: String
-        enum CodingKeys: String, CodingKey { case name, bundleId = "bundle_id" }
-    }
     public var id: UUID
     public var name: String
     public var symbol: String
     public var websites: [String]
-    public var applications: [App]
     public var blockingMode: Mode
     /// Shell scripts by event: start, stop, overtime, break, resume, pause.
     public var hooks: [String: String]
@@ -274,13 +268,12 @@ public struct ProfileRecord: Codable, Equatable {
     public var passwordHash: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, symbol, websites, applications, blockingMode = "blocking_mode", hooks
+        case id, name, symbol, websites, blockingMode = "blocking_mode", hooks
         case passwordSalt = "password_salt", passwordHash = "password_hash"
     }
 
     init(_ profile: Profile) {
         id = profile.id; name = profile.name; symbol = profile.symbol; websites = profile.websites
-        applications = profile.applications.map { App(name: $0.name, bundleId: $0.bundleID) }
         blockingMode = profile.blockingMode == .block ? .block : .allow
         hooks = profile.hooks; passwordSalt = profile.passwordSalt; passwordHash = profile.passwordHash
     }
@@ -288,7 +281,6 @@ public struct ProfileRecord: Codable, Equatable {
     var profile: Profile {
         var profile = Profile(name: name, symbol: symbol)
         profile.id = id; profile.websites = websites
-        profile.applications = applications.map { BlockedApp(name: $0.name, bundleID: $0.bundleId) }
         profile.blockingMode = blockingMode == .block ? .block : .allow
         profile.hooks = hooks; profile.passwordSalt = passwordSalt; profile.passwordHash = passwordHash
         return profile

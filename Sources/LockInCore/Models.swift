@@ -10,7 +10,6 @@ public struct Profile: Identifiable, Equatable, Sendable {
     public var name = "Deep work"
     public var symbol = "mountain.2"
     public var websites = ["reddit.com", "youtube.com", "x.com", "instagram.com", "facebook.com"]
-    public var applications: [BlockedApp] = []
     public var blockingMode: BlockingMode = .block
     /// Shell scripts keyed by `HookEvent.rawValue`, the names settings.json uses.
     public var hooks: [String: String] = [:]
@@ -33,12 +32,6 @@ public enum HookEvent: String, CaseIterable, Sendable {
         case .pause: return "Session pauses"
         }
     }
-}
-public struct BlockedApp: Identifiable, Equatable, Sendable {
-    public var id: String { bundleID }
-    public var name: String
-    public var bundleID: String
-    public init(name: String, bundleID: String) { self.name = name; self.bundleID = bundleID }
 }
 /// Enforcement settings for the running session. Phase and timing live in the session's `WorkLog`.
 public struct FocusSession: Equatable, Sendable {

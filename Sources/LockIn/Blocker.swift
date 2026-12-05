@@ -97,7 +97,7 @@ import LockInCore
         if let observer = activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         activationObserver = nil
         cadence.reset()
-        if !needsAttention { status = "Protection paused · no browser or app restrictions" }
+        if !needsAttention { status = "Protection paused · no browser restrictions" }
     }
     func enforce(profile: Profile) {
         let changed = activeProfile != profile
@@ -114,10 +114,6 @@ import LockInCore
             }
         }
         if changed { cadence.reset(); scan(force: true) }
-        // Hide rather than force-quit: unsaved documents remain intact.
-        for app in NSWorkspace.shared.runningApplications where profile.applications.contains(where: { $0.bundleID == app.bundleIdentifier }) {
-            if !app.isHidden { app.hide(); blockedCount += 1 }
-        }
     }
     private func scan(force: Bool = false) {
         guard let profile = activeProfile, !requestingPermission, !busy else { return }

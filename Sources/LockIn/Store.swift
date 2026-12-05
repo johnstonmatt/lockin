@@ -140,6 +140,12 @@ import LockInCore
         state.profiles.removeAll { $0.id == id }
         state.selectedProfileID = state.profiles[0].id; persist()
     }
+    /// Why websites can't be removed right now, or nil when they can.
+    var websiteRemovalLockedReason: String? {
+        if active { return "Websites can be removed once this session ends. During a session, the list can only get stricter." }
+        if !canEdit { return "This profile is password protected. Unlock it in Settings to remove websites." }
+        return nil
+    }
     /// During a session only a block list can grow, as it only gets stricter; otherwise the profile must be editable.
     var canAddWebsite: Bool { state.session.map { $0.profile.blockingMode == .block } ?? canEdit }
     func addWebsite(_ raw: String) {

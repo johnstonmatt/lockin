@@ -206,41 +206,27 @@ struct DistractionsView: View {
                 TextField("e.g. reddit.com or youtube.com/shorts", text: $website).textFieldStyle(.lockIn(icon: "globe")).onSubmit(add)
                 Button("Add", action: add).disabled(website.trimmingCharacters(in: .whitespaces).isEmpty)
             }.disabled(!store.canAddWebsite)
-            ForEach(store.state.session?.profile.websites ?? store.profile.websites, id: \.self) { rule in
+            let websites = store.state.session?.profile.websites ?? store.profile.websites
+            if let reason = store.websiteRemovalLockedReason, !websites.isEmpty {
+                Label(reason, systemImage: "lock").font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(websites, id: \.self) { rule in
                 HStack {
                     Image(systemName: "globe").foregroundStyle(.secondary)
                     Text(rule).textSelection(.enabled)
                     Spacer()
                     Button { store.updateProfile { $0.websites.removeAll { $0 == rule } } } label: { Image(systemName: "minus.circle") }
                         .buttonStyle(.pointer(.plain)).disabled(!store.canEdit).accessibilityLabel("Remove \(rule)")
+                        .help(store.websiteRemovalLockedReason ?? "Remove \(rule)")
                 }
                 Divider()
             }
         }.dropDestination(for: String.self) { items, _ in items.forEach(store.addWebsite); return true }
-        Card {
-            HStack { Label("Applications", systemImage: "app.badge").font(.headline); Spacer(); Button("Add app…", action: chooseApp).disabled(!store.canEdit) }
-            Text("Selected apps are hidden while focusing. They keep running so unsaved work is preserved.").font(.caption).foregroundStyle(.secondary)
-            if store.profile.applications.isEmpty { Text("No applications added").foregroundStyle(.tertiary).padding(.vertical, 6) }
-            ForEach(store.profile.applications) { app in
-                HStack {
-                    Text(app.name); Spacer()
-                    Button { store.updateProfile { $0.applications.removeAll { $0.id == app.id } } } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.pointer(.plain)).disabled(!store.canEdit).accessibilityLabel("Remove \(app.name)")
-                }
-            }
-        }
         Text("Browser coverage: Safari, Chrome, Brave, Edge, Vivaldi and Arc. The foreground browser tab is checked every 250 ms; background tabs are swept every two seconds. Firefox, downloads and other network traffic are not filtered.")
             .font(.caption).foregroundStyle(.secondary)
         ProtectionStatus(blocker: store.blocker)
     }
     private func add() { store.addWebsite(website); website = "" }
-    private func chooseApp() {
-        let panel = NSOpenPanel(); panel.allowedContentTypes = [.applicationBundle]; panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        guard panel.runModal() == .OK, let url = panel.url, let bundle = Bundle(url: url), let id = bundle.bundleIdentifier else { return }
-        guard id != Bundle.main.bundleIdentifier, !["com.apple.finder", "com.apple.systempreferences"].contains(id) else { store.message = "This app is needed to keep your Mac accessible."; return }
-        let name = url.deletingPathExtension().lastPathComponent
-        store.updateProfile { if !$0.applications.contains(where: { $0.id == id }) { $0.applications.append(BlockedApp(name: name, bundleID: id)) } }
-    }
 }
 
 private extension View {
