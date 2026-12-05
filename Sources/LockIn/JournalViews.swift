@@ -35,7 +35,7 @@ struct PlannerView: View {
             }
             Text("The timer counts work only. Breaks and justified pauses extend the session. Earned break time belongs to this session and does not carry forward.").font(.caption).foregroundStyle(.secondary)
             Toggle("Hardcore Mode", isOn: $store.lockSession).toggleStyle(.checkbox)
-            Button("Start session", systemImage: "play.fill") { store.start() }.buttonStyle(.pointer(.borderedProminent)).controlSize(.large)
+            Button("Start session", systemImage: "play.fill") { store.attempt { try store.start() } }.buttonStyle(.pointer(.borderedProminent)).controlSize(.large)
         }
     }
 }
@@ -47,8 +47,8 @@ struct PauseView: View {
             Label("Why are you pausing?", systemImage: "pause.circle").font(.title2)
             Text("Pauses don’t spend earned break time. Your reason and the time away will be saved in the session journal.").foregroundStyle(.secondary)
             TextEditor(text: $reason).frame(height: 100).lockInEditor()
-                .submitsOnReturn { if !reason.isBlank { store.pause(reason: reason) } }
-            HStack { Button("Cancel") { store.showPause = false }.keyboardShortcut(.cancelAction); Spacer(); Button("Pause session") { store.pause(reason: reason) }.buttonStyle(.pointer(.borderedProminent)).keyboardShortcut(.defaultAction).disabled(reason.isBlank) }
+                .submitsOnReturn { if !reason.isBlank { store.attempt { try store.pause(reason: reason) } } }
+            HStack { Button("Cancel") { store.showPause = false }.keyboardShortcut(.cancelAction); Spacer(); Button("Pause session") { store.attempt { try store.pause(reason: reason) } }.buttonStyle(.pointer(.borderedProminent)).keyboardShortcut(.defaultAction).disabled(reason.isBlank) }
         }.padding(28).frame(width: 480).clearsFieldFocusOnClick()
     }
 }
@@ -63,11 +63,11 @@ struct EndSessionView: View {
             }
             Text("Reason (saved in the session journal)").font(.caption).foregroundStyle(.secondary)
             TextEditor(text: $reason).frame(height: 80).lockInEditor()
-                .submitsOnReturn { if !reason.isBlank { store.endSession(reason: reason) } }
+                .submitsOnReturn { if !reason.isBlank { store.attempt { try store.endSession(reason: reason) } } }
             HStack {
                 Button("Cancel") { store.showEndSession = false }.keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("End session & review") { store.endSession(reason: reason) }.buttonStyle(.pointer(.borderedProminent))
+                Button("End session & review") { store.attempt { try store.endSession(reason: reason) } }.buttonStyle(.pointer(.borderedProminent))
                     .keyboardShortcut(.defaultAction)
                     .disabled(reason.isBlank)
             }

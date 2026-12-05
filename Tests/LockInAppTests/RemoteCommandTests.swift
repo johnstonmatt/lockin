@@ -90,7 +90,7 @@ final class RemoteCommandTests: StoreTestCase {
         let store = makeStore()
         store.journal.draft = [Todo(title: "Task")]
         store.journal.hours = 1
-        store.start()
+        try store.start()
         let early = await store.perform(.finish)
         XCTAssertFalse(early.ok)
         XCTAssertTrue(early.message.contains("lockin end"), early.message)
@@ -136,7 +136,7 @@ final class RemoteCommandTests: StoreTestCase {
         var commandReply = await store.perform(.addEvent(text: "Too early"))
         XCTAssertFalse(commandReply.ok, "no session yet")
         store.journal.draft = [Todo(title: "Task")]
-        store.start()
+        try store.start()
         commandReply = await store.perform(.addEvent(text: "  "))
         XCTAssertFalse(commandReply.ok)
         commandReply = await store.perform(.pause(reason: "Lunch"))
@@ -191,11 +191,11 @@ final class RemoteCommandTests: StoreTestCase {
         XCTAssertEqual(store.journal.hours, hours, "a refused target isn't saved")
     }
 
-    @MainActor func testBreakWhilePausedIsRefused() async {
+    @MainActor func testBreakWhilePausedIsRefused() async throws {
         let store = makeStore()
-        store.start()
+        try store.start()
         clock.advance(by: 3600)
-        store.pause(reason: "Lunch")
+        try store.pause(reason: "Lunch")
         let reply = await store.perform(.takeBreak)
         XCTAssertFalse(reply.ok)
         XCTAssertEqual(reply.message, "Resume before taking a break.")
@@ -205,7 +205,7 @@ final class RemoteCommandTests: StoreTestCase {
     @MainActor func testFinishOnceTheTargetIsReached() async throws {
         let store = makeStore()
         store.journal.hours = 1
-        store.start()
+        try store.start()
         let id = try XCTUnwrap(store.workLog?.id)
         clock.advance(by: 3600)
         let reply = await store.perform(.finish)
@@ -220,7 +220,7 @@ final class RemoteCommandTests: StoreTestCase {
     @MainActor func testBackfillIntoTheOpenSession() async throws {
         let store = makeStore()
         store.journal.hours = 1
-        store.start()
+        try store.start()
         let started = clock.now
         clock.advance(by: 40 * 60)
         // Forgot to start half an hour earlier; the range overlaps five minutes already timed.
@@ -233,7 +233,7 @@ final class RemoteCommandTests: StoreTestCase {
         XCTAssertEqual(store.workLog?.phase, .overtime, "70 minutes worked passes the 1h target")
         XCTAssertEqual(makeStore().workLog?.startedAt, started.addingTimeInterval(-30 * 60), "the backfill is saved")
 
-        store.pause(reason: "Forgot to resume")
+        try store.pause(reason: "Forgot to resume")
         clock.advance(by: 20 * 60)
         let inside = await store.perform(.backfill(start: started.addingTimeInterval(40 * 60), end: started.addingTimeInterval(50 * 60)))
         XCTAssertTrue(inside.ok, inside.message)
@@ -253,7 +253,7 @@ final class RemoteCommandTests: StoreTestCase {
         XCTAssertFalse(afterEnd.ok)
         XCTAssertEqual(afterEnd.message, Store.explain(.afterEnd(sessionEnd: now.addingTimeInterval(-4 * 3600))))
 
-        store.start()
+        try store.start()
         clock.advance(by: 600)
         let spans = await store.perform(.backfill(start: now.addingTimeInterval(-4.5 * 3600), end: now.addingTimeInterval(300)))
         XCTAssertFalse(spans.ok)

@@ -140,16 +140,16 @@ struct SessionButtons: View {
         HStack(spacing: 12) {
             if let log = store.workLog {
                 if store.targetReached {
-                    Button("Finish session", systemImage: "flag.checkered") { store.finishSession() }
+                    Button("Finish session", systemImage: "flag.checkered") { store.attempt { try store.finishSession() } }
                         .buttonStyle(.pointer(.borderedProminent)).tint(WorkPhase.overtime.color)
                 }
                 if log.phase?.isFocused == true {
-                    Button("Take earned break") { store.takeBreak() }.disabled(log.breakBalance(at: store.now) < 1)
+                    Button("Take earned break") { store.attempt { try store.takeBreak() } }.disabled(log.breakBalance(at: store.now) < 1)
                     Button("Pause…") { openWindow.main(); store.requestPause() }
                 } else {
                     // Past the target, Finish session is the prominent action.
-                    if store.targetReached { Button("Resume overtime") { store.resume() } }
-                    else { Button("Resume work") { store.resume() }.buttonStyle(.pointer(.borderedProminent)) }
+                    if store.targetReached { Button("Resume overtime") { store.attempt { try store.resume() } } }
+                    else { Button("Resume work") { store.attempt { try store.resume() } }.buttonStyle(.pointer(.borderedProminent)) }
                     if log.phase == .break { Button("Pause instead…") { openWindow.main(); store.requestPause() } }
                 }
                 if showStartNewDay && !store.targetReached {

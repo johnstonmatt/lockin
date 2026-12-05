@@ -25,72 +25,38 @@ extension Store {
     /// Runs a CLI command through the same methods as the UI, so the same rules apply (Hardcore Mode, pause reasons,
     /// earned breaks). The reply carries the app's own explanation when a command is refused.
     func perform(_ command: RemoteCommand, using importer: WorkImporter? = nil) async -> RemoteReply {
-        message = nil
         now = clock()
         do { return .success(try await run(command, using: importer)) }
         catch { return .failure(error.localizedDescription) }
     }
 
     private func run(_ command: RemoteCommand, using importer: WorkImporter?) async throws -> String {
-        /// A refusal the app explained in `message`, or `fallback` if it didn't.
-        func refused(_ fallback: String) -> LockInError { LockInError(message ?? fallback) }
-        let noSession = LockInError("No session is running.")
         switch command {
         case .ping:
             return "Lock In is running."
 
         case .start(let hours):
-            if active { throw LockInError("A session is already running.") }
-            if journal.pendingReviewID != nil {
-                presentReview()
-                throw LockInError("Review your last session in Lock In before starting a new one.")
-            }
-            if let hours {
-                guard JournalState.isValidTarget(hours: hours) else { throw LockInError("Use a work target between 0 and 24 hours.") }
-                try commitJournal { $0.hours = hours }
-            }
-            start()
-            guard active else { throw refused("Lock In couldn't start the session.") }
+            try start(hours: hours)
             return "Started a \(WorkStats.format(journal.hours * 3600)) session."
 
         case .pause(let reason):
-            guard let log = workLog else { throw noSession }
-            if log.phase == .pause { throw LockInError("Already paused.") }
-            if reason.isBlank { throw LockInError("Pausing needs a reason.") }
-            pause(reason: reason)
-            guard workLog?.phase == .pause else { throw refused("Lock In couldn't pause.") }
+            try pause(reason: reason)
             return "Paused: \(reason.trimmed)"
 
         case .takeBreak:
-            guard let log = workLog else { throw noSession }
-            if log.phase == .break { throw LockInError("Already on a break.") }
-            if log.phase == .pause { throw LockInError("Resume before taking a break.") }
-            takeBreak()
-            guard let log = workLog, log.phase == .break else { throw refused("Lock In couldn't start a break.") }
-            return "On break for \(WorkStats.clock(log.breakBalance(at: clock())))."
+            try takeBreak()
+            return "On break for \(WorkStats.clock(workLog?.breakBalance(at: clock()) ?? 0))."
 
         case .resume:
-            guard let log = workLog else { throw noSession }
-            if log.phase?.isFocused == true { throw LockInError("Already working.") }
-            resume()
-            guard workLog?.phase?.isFocused == true else { throw refused("Lock In couldn't resume.") }
+            try resume()
             return "Back to work."
 
         case .finish:
-            guard let log = workLog else { throw noSession }
-            guard log.targetReached(at: now) else {
-                throw LockInError("\(WorkStats.clock(log.remaining(at: now))) of work left. To stop early: lockin end <reason>")
-            }
-            finishSession()
-            guard workLog == nil else { throw refused("Lock In couldn't finish the session.") }
+            try finishSession()
             return "Session finished. Review it in Lock In."
 
         case .end(let reason):
-            guard workLog != nil else { throw noSession }
-            if locked { throw LockInError("Hardcore Mode is active. The session can end once its target is reached.") }
-            if reason.isBlank { throw LockInError("Ending a session early needs a reason.") }
-            endSession(reason: reason)
-            guard workLog == nil else { throw refused("Lock In couldn't end the session.") }
+            try endSession(reason: reason)
             return "Session ended. Review it in Lock In."
 
         case .addTask(let input):
