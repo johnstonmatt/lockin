@@ -4,7 +4,8 @@ import LockInCore
 
 @main struct LockInApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
-    @StateObject private var store = Store(directory: Storage.directory, channel: .app)
+    @StateObject private var store = SampleData.directory.map { SampleData.store(in: $0) }
+        ?? Store(directory: Storage.directory, channel: .app)
     @StateObject private var updater = AppUpdater()
     @Environment(\.openWindow) private var openWindow
     @AppStorage(MenuBarSettings.showItem) private var showMenuBarItem = true
@@ -12,10 +13,11 @@ import LockInCore
     var body: some Scene {
         Window("Lock In", id: MainWindow.id) {
             MainView().environmentObject(store).environmentObject(updater)
-                .onAppear { delegate.connect(store) }
+                .onAppear { if SampleData.directory == nil { delegate.connect(store) } }
                 .onOpenURL { store.handleURL($0) }
+                .task { await SampleData.openPage(on: store) }
         }
-        .defaultSize(width: 900, height: 660)
+        .defaultSize(SampleData.directory == nil ? CGSize(width: 900, height: 660) : SampleData.windowSize)
         .commands {
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") {
@@ -29,7 +31,7 @@ import LockInCore
                 Button(store.active ? "Stop focusing" : "Start focusing") { store.toggleFocus() }.keyboardShortcut("f", modifiers: [.command, .shift])
             }
         }
-        MenuBarExtra(isInserted: $showMenuBarItem) {
+        MenuBarExtra(isInserted: SampleData.directory == nil ? $showMenuBarItem : .constant(false)) {
             MenuPanel().environmentObject(store)
         } label: {
             HStack(spacing: 4) {

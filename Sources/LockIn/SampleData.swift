@@ -1,24 +1,51 @@
-import XCTest
-import SwiftUI
-import AppKit
+import Foundation
 import LockInCore
-@testable import LockIn
-import LockInTestSupport
 
-/// Renders the README's screenshots from sample data, so no real sessions or imported work appear in them.
-/// Run `Scripts/readme-screenshots.zsh` from a terminal with Screen Recording permission.
-final class ReadmeScreenshotTests: StoreTestCase {
-    private static let size = NSSize(width: 1180, height: 960)
+/// The sessions and imported work shown in the README screenshots, which `Scripts/readme-screenshots.zsh` captures
+/// from the built app. Launched with LOCKIN_SAMPLE_DATA set to an empty directory, the app keeps this data there
+/// instead of in ~/.lockin, on a stopped clock, and never blocks sites, answers the CLI or imports over the network.
+enum SampleData {
+    static let directory = ProcessInfo.processInfo.environment["LOCKIN_SAMPLE_DATA"].map {
+        URL(fileURLWithPath: $0, isDirectory: true)
+    }
+    /// LOCKIN_SAMPLE_PAGE names the page to open on, such as "history".
+    static let page = ProcessInfo.processInfo.environment["LOCKIN_SAMPLE_PAGE"].flatMap { name in
+        Store.Page.allCases.first { $0.rawValue.lowercased() == name.lowercased() }
+    }
+    static let windowSize = CGSize(width: 1180, height: 960)
 
-    @MainActor func testRenderReadmeScreenshots() throws {
-        guard let output = ProcessInfo.processInfo.environment["LOCKIN_README_SCREENSHOTS"] else {
-            throw XCTSkip("Set LOCKIN_README_SCREENSHOTS to a directory to render the README screenshots.")
+    @MainActor static func store(in directory: URL) -> Store {
+        do {
+            // Seeding a directory that already holds sessions would mix sample sessions into real ones.
+            let contents = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+            guard contents.isEmpty else { throw LockInError("\(directory.path) is not empty") }
+            return try seed(directory)
+        } catch {
+            fatalError("Couldn't create the sample data: \(error)")
         }
-        let directory = URL(fileURLWithPath: output, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    /// Moves from Focus to LOCKIN_SAMPLE_PAGE once the window is up, as a click in the sidebar would. A window that
+    /// opens on a page with a text field gives that field the first focus, and the sidebar selection loses its colour.
+    @MainActor static func openPage(on store: Store) async {
+        guard directory != nil, let page else { return }
+        try? await Task.sleep(for: .milliseconds(500))
+        store.page = page
+    }
+
+    private final class Clock: @unchecked Sendable {
+        var now = Date(timeIntervalSince1970: 1_800_000_000)
+        func advance(by seconds: TimeInterval) { now = now.addingTimeInterval(seconds) }
+    }
+
+    @MainActor private static func seed(_ directory: URL) throws -> Store {
+        let clock = Clock()
+        let offline = WorkImporter(fetchLinear: { _ in throw LockInError("Sample data doesn't import") },
+                                   enrichGitHub: { _ in throw LockInError("Sample data doesn't import") })
+        let store = Store(directory: directory, runTimer: false, enforceBlocking: false, channel: nil, importer: offline,
+                          clock: { clock.now })
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: clock.now)
-        let store = makeStore()
         store.updateProfile { $0.websites = ["reddit.com", "youtube.com/shorts", "x.com", "news.ycombinator.com", "instagram.com"] }
 
         // A week of finished sessions for History.
@@ -52,7 +79,7 @@ final class ReadmeScreenshotTests: StoreTestCase {
         clock.now = today.addingTimeInterval(9.5 * 3600)
         store.journal.hours = 6
         store.journal.draft = [Todo(title: "Write the sync design notes")]
-        _ = try store.applyWorkImport(Self.work(), addToSession: true, targetSession: nil)
+        _ = try store.applyWorkImport(work(), addToSession: true, targetSession: nil)
         try store.start()
         clock.advance(by: 95 * 60)
         try store.addEvent("Sync protocol PR merged")
@@ -61,51 +88,7 @@ final class ReadmeScreenshotTests: StoreTestCase {
         try store.resume()
         clock.advance(by: 72 * 60)
         store.tick()
-
-
-        let suite = "lockin-readme-\(UUID().uuidString)"
-        let preferences = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { preferences.removePersistentDomain(forName: suite) }
-        for (page, name) in [(Store.Page.focus, "focus"), (.history, "history"), (.distractions, "distractions")] {
-            store.page = page
-            try render(MainView(), store: store, preferences: preferences, to: directory.appendingPathComponent("\(name).png"))
-        }
-        store.page = .work
-        for mode in WorkViewMode.allCases {
-            preferences.set(mode.rawValue, forKey: "workViewMode")
-            try render(MainView(), store: store, preferences: preferences, to: directory.appendingPathComponent("work-\(mode.rawValue.lowercased()).png"))
-        }
-    }
-
-    /// Shows the page in a key, on-screen dark-mode window and captures it without its shadow.
-    @MainActor private func render<V: View>(_ root: V, store: Store, preferences: UserDefaults, to url: URL) throws {
-        let controller = NSHostingController(rootView: root.defaultAppStorage(preferences).environmentObject(store))
-        let window = ActiveWindow(contentRect: NSRect(origin: NSPoint(x: 80, y: 80), size: Self.size),
-                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-                              backing: .buffered, defer: false)
-        window.appearance = NSAppearance(named: .darkAqua)
-        window.isReleasedWhenClosed = false
-        // Sized before it's attached: the graph fits itself to the viewport it first appears in.
-        controller.sizingOptions = []
-        controller.view.frame = NSRect(origin: .zero, size: Self.size)
-        window.contentViewController = controller
-        NSApplication.shared.setActivationPolicy(.regular)
-        window.makeKeyAndOrderFront(nil)
-        defer { window.close() }
-        // Leaving the page and returning makes it appear again in the settled window, where the graph fits itself.
-        let page = store.page
-        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
-        store.page = page == .history ? .focus : .history
-        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        store.page = page
-        RunLoop.main.run(until: Date().addingTimeInterval(1.0))
-        // The window server draws the sidebar material and selection; caching the view's own drawing does not.
-        let capture = Process()
-        capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-        capture.arguments = ["-x", "-o", "-l", String(window.windowNumber), url.path]
-        try capture.run()
-        capture.waitUntilExit()
-        XCTAssertEqual(capture.terminationStatus, 0, "screencapture needs Screen Recording permission for the app running the tests")
+        return store
     }
 
     /// A Linear project split into two issues, each implemented by a stack of pull requests.
@@ -134,19 +117,8 @@ final class ReadmeScreenshotTests: StoreTestCase {
           + [("a", "b"), ("a", "c"), ("b", "d"), ("c", "e"), ("d", "f"), ("e", "f")].map {
               WorkEdge(from: $0.0, to: $0.1, kind: .depends, source: .stack)
           }
-        return WorkImportResult(nodes: nodes, snapshot: .fixture(id: "root", nodeIDs: nodes.map(\.id), edges: edges))
+        let snapshot = WorkImport(id: "root", url: "", nodeIDs: nodes.map(\.id), edges: edges,
+                                  refreshedAt: Date(timeIntervalSince1970: 1_800_000_000))
+        return WorkImportResult(nodes: nodes, snapshot: snapshot)
     }
-}
-
-/// A test runner can't take focus from the terminal that launched it, so this window draws as the active one:
-/// coloured traffic lights, an emphasized sidebar selection and tinted controls, as people see the app in use.
-private final class ActiveWindow: NSWindow {
-    override var isKeyWindow: Bool { true }
-    override var isMainWindow: Bool { true }
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { true }
-    @objc(_hasActiveAppearance) func hasActiveAppearance() -> Bool { true }
-    @objc(_hasActiveAppearanceIgnoringKeyFocus) func hasActiveAppearanceIgnoringKeyFocus() -> Bool { true }
-    @objc(_hasKeyAppearance) func hasKeyAppearance() -> Bool { true }
-    @objc(_hasMainAppearance) func hasMainAppearance() -> Bool { true }
 }
