@@ -105,9 +105,9 @@ final class SessionWorkCommandTests: StoreTestCase {
         XCTAssertEqual(makeStore().sessionGraph, store.sessionGraph)
     }
 
-    @MainActor func testCLIImportsGitHubIntoActiveSession() async {
+    @MainActor func testCLIImportsGitHubIntoActiveSession() async throws {
         let store = makeStore()
-        store.start()
+        try store.start()
         let importer = WorkImporter(fetchLinear: { _ in throw LockInError("Unexpected Linear request") }, enrichGitHub: { seed in
             var result = seed
             result.nodes[0].title = "PR from GitHub"
@@ -170,7 +170,7 @@ final class SessionWorkCommandTests: StoreTestCase {
         let result = WorkImportResult(nodes: [issue], snapshot: .fixture(id: issue.id, url: "ENG-1", nodeIDs: [issue.id], edges: []))
         let importer = WorkImporter.returning(result)
         let operation = try store.addWork("ENG-1", using: importer)
-        store.start()
+        try store.start()
         do {
             _ = try await operation.value
             XCTFail("Changing the session must not report a successful addition")

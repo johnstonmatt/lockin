@@ -124,21 +124,27 @@ import LockInCore
         if log.targetReached(at: now) { return "+" + WorkStats.clock(log.seconds(.overtime, at: now)) }
         return WorkStats.clock(log.remaining(at: now))
     }
-    func start() {
-        guard !active, writable else { return }
+    /// Starts a session from the plan. `hours`, if given, becomes the plan's work target as the session starts.
+    func start(hours: Double? = nil) throws {
+        if active { throw NotApplicable("A session is already running.") }
+        // The read problem's message is already on screen.
+        guard writable else { throw NotApplicable(Self.unwritableMessage) }
         now = clock()
-        guard journal.pendingReviewID == nil else { presentReview(); return }
-        let todos = journal.plannedTasks
-        guard todos.allSatisfy(\.validLink), JournalState.isValidTarget(hours: journal.hours) else {
-            message = "Use a work target between 0 and 24 hours, and full web links (https://…) for tasks."; return
+        if journal.pendingReviewID != nil {
+            presentReview()
+            throw NotApplicable("Review your last session in Lock In before starting a new one.")
         }
-        let log = WorkLog(todos: todos, targetSeconds: journal.hours * 3600, now: clock())
-        guard attempt({ try commitJournal { $0.sessions.append(log) } }) else { return }
+        let hours = hours ?? journal.hours
+        guard JournalState.isValidTarget(hours: hours) else { throw LockInError("Use a work target between 0 and 24 hours.") }
+        let todos = journal.plannedTasks
+        guard todos.allSatisfy(\.validLink) else { throw LockInError("Use full web links (https://…) for tasks.") }
+        let log = WorkLog(todos: todos, targetSeconds: hours * 3600, now: clock())
+        try commitJournal { $0.hours = hours; $0.sessions.append(log) }
         state.session = FocusSession(profile: profile, locked: lockSession)
         runHook(.start); persist(); tick()
     }
     /// The Focus menu command and the global shortcut: start a session, or ask why you're pausing the running one.
-    func toggleFocus() { active ? requestPause() : start() }
+    func toggleFocus() { if active { requestPause() } else { attempt { try start() } } }
     /// Asks for a pause reason: every interruption leaves an explanation. Hardcore Mode allows pauses, since they
     /// are recorded; it only holds the session open until its target.
     func requestPause() {
@@ -157,13 +163,17 @@ import LockInCore
         if let log = workLog, log.phase != .pause { requestPause(); return false }
         persist(); return true
     }
-    func pause(reason: String) {
-        if changePhase(hook: .pause, { $0.pause(reason: reason, at: $1) }) { showPause = false }
+    func pause(reason: String) throws {
+        try changePhase(hook: .pause) { log, now in
+            if log.phase == .pause { throw NotApplicable("Already paused.") }
+            guard log.pause(reason: reason, at: now) else { throw LockInError("Pausing needs a reason.") }
+        }
+        showPause = false
     }
     /// Sleep pauses work or a break; time asleep is recorded as a pause either way.
     func pauseForSleep() {
         guard let phase = workLog?.phase, phase != .pause else { return }
-        pause(reason: "Mac went to sleep")
+        attempt { try pause(reason: "Mac went to sleep") }
         if let interval = workLog?.intervals.last, interval.kind == .pause { sleepPause = (interval.id, phase) }
     }
     /// Waking picks up where sleep left off, but only if sleep's pause is still the current interval:
@@ -174,35 +184,35 @@ import LockInCore
         sleepPause = nil
         guard let log = workLog, log.intervals.last?.id == sleep.id else { return }
         if sleep.phase == .break, log.breakBalance(at: clock()) >= 1 {
-            changePhase(hook: .break) { log, now in log.transition(to: .break, at: now); return true }
+            attempt { try changePhase(hook: .break) { log, now in log.transition(to: .break, at: now) } }
         } else {
-            resume()
+            attempt { try resume() }
         }
     }
-    func takeBreak() {
-        changePhase(hook: .break, refusal: "Work earns \(WorkLog.breakRateText). No break time is available yet.") {
-            $0.takeBreak(at: $1)
+    func takeBreak() throws {
+        try changePhase(hook: .break) { log, now in
+            if log.phase == .break { throw NotApplicable("Already on a break.") }
+            if log.phase == .pause { throw LockInError("Resume before taking a break.") }
+            guard log.takeBreak(at: now) else { throw LockInError("Work earns \(WorkLog.breakRateText). No break time is available yet.") }
         }
     }
-    func resume() {
-        guard let log = workLog, log.phase?.isFocused == false else { return }
-        changePhase(hook: .resume) { log, now in log.transition(to: log.focusPhase(at: now), at: now); return true }
+    func resume() throws {
+        try changePhase(hook: .resume) { log, now in
+            if log.phase?.isFocused == true { throw NotApplicable("Already working.") }
+            log.transition(to: log.focusPhase(at: now), at: now)
+        }
     }
-    /// Phase changes must be saved before hooks or blocking reflect them.
-    @discardableResult private func changePhase(hook: HookEvent, refusal: String? = nil,
-                                               _ change: (inout WorkLog, Date) -> Bool) -> Bool {
-        guard let index = journal.openSessionIndex else { return false }
+    /// Checks and applies a phase change to the open session as it stands now. It must be saved before hooks or
+    /// blocking reflect it.
+    private func changePhase(hook: HookEvent, _ change: (inout WorkLog, Date) throws -> Void) throws {
+        guard let index = journal.openSessionIndex else { throw NotApplicable("No session is running.") }
         let now = clock()
         var log = journal.sessions[index]
         log.advance(at: now)
-        guard change(&log, now) else {
-            if let refusal { message = refusal }
-            return false
-        }
-        guard attempt({ try commitJournal { $0.sessions[index] = log } }) else { return false }
+        try change(&log, now)
+        try commitJournal { $0.sessions[index] = log }
         if log.phase?.isFocused != true { blocker.deactivate() }
         runHook(hook)
-        return true
     }
     /// `lockin://update`, sent by Scripts/install.sh (and so by `lockin upgrade`): pauses a working or break phase,
     /// remembers to resume after relaunch, then quits.
@@ -210,28 +220,29 @@ import LockInCore
     func quitForUpdate() {
         guard !locked else { message = Self.hardcoreQuitMessage; return }
         if let log = workLog, log.phase != .pause {
-            pause(reason: "Updating Lock In")
-            if let log = workLog {
-                guard log.phase == .pause else { return }
-                guard attempt({ try commitJournal { $0.resumeAfterUpdateID = log.intervals.last?.id } }) else { return }
-            }
+            guard attempt({ try pause(reason: "Updating Lock In") }), let log = workLog else { return }
+            guard attempt({ try commitJournal { $0.resumeAfterUpdateID = log.intervals.last?.id } }) else { return }
         }
         terminate()
     }
     /// Ends a session that has reached its target, overtime included, and opens the review.
-    func finishSession() {
-        guard let index = journal.openSessionIndex else { return }
+    func finishSession() throws {
+        guard let index = journal.openSessionIndex else { throw NotApplicable("No session is running.") }
         now = clock()
         journal.sessions[index].advance(at: now)
-        guard journal.sessions[index].complete(at: now) else { return }
+        guard journal.sessions[index].complete(at: now) else {
+            let left = WorkStats.clock(journal.sessions[index].remaining(at: now))
+            throw NotApplicable("\(left) of work left. To stop early: lockin end <reason>")
+        }
         conclude(journal.sessions[index])
     }
     /// Closes the open session before its target so a fresh one can be planned (e.g. the next morning).
-    func endSession(reason: String) {
-        guard !locked, let index = journal.openSessionIndex else { return }
+    func endSession(reason: String) throws {
+        guard let index = journal.openSessionIndex else { throw NotApplicable("No session is running.") }
+        if locked { throw LockInError("Hardcore Mode is active. The session can end once its target is reached.") }
         now = clock()
         journal.sessions[index].advance(at: now)
-        guard journal.sessions[index].endEarly(reason: reason, at: now) else { return }
+        guard journal.sessions[index].endEarly(reason: reason, at: now) else { throw LockInError("Ending a session early needs a reason.") }
         // The review is presented once the end-session sheet has dismissed (see MainView); swapping sheets in one update is unreliable.
         conclude(journal.sessions[index], presentReview: !showEndSession)
     }
@@ -282,13 +293,13 @@ import LockInCore
         showReview = journal.pendingReviewID != nil
         if let pauseID = journal.resumeAfterUpdateID {
             journal.resumeAfterUpdateID = nil
-            if workLog?.intervals.last?.id == pauseID { resume() } else { persist() }
+            if workLog?.intervals.last?.id == pauseID { attempt { try resume() } } else { persist() }
         }
     }
     /// Saves ~/.lockin: settings, and each session file that changed. The open session's file is always written,
     /// since it carries the checkpoint.
     func save() throws {
-        guard writable else { throw LockInError("Lock In isn't saving anything until the problem reading ~/.lockin is fixed.") }
+        guard writable else { throw LockInError(Self.unwritableMessage) }
         do { try writer.write(preferences: state, journal: journal, checkpoint: clock()) }
         catch { throw LockInError("Could not save to ~/.lockin: \(error.localizedDescription)") }
         lastCheckpoint = clock()
@@ -296,9 +307,12 @@ import LockInCore
     /// `save` where the failure can only be shown in the window. While saved data is unreadable, that problem's
     /// message stays on screen instead.
     @discardableResult func persist() -> Bool { writable && attempt(save) }
-    /// Runs `body`, showing its error in the window if it throws.
+    static let unwritableMessage = "Lock In isn't saving anything until the problem reading ~/.lockin is fixed."
+    /// Runs `body`, showing its error in the window if it throws. `NotApplicable` isn't shown.
     @discardableResult func attempt(_ body: () throws -> Void) -> Bool {
-        do { try body(); return true } catch { message = error.localizedDescription; return false }
+        do { try body(); return true }
+        catch is NotApplicable { return false }
+        catch { message = error.localizedDescription; return false }
     }
     /// Restores the in-memory journal on failure. StorageWriter tracks each successful file write
     /// so a later save can reconcile a partially written journal.
@@ -324,13 +338,21 @@ import LockInCore
     func handleURL(_ url: URL) {
         guard url.scheme == "lockin" else { return }
         switch url.host {
-        case "start": start()
+        case "start": attempt { try start() }
         case "stop", "pause": requestPause()
-        case "finish": finishSession()
-        case "break": takeBreak()
-        case "resume": resume()
+        case "finish": attempt { try finishSession() }
+        case "break": attempt { try takeBreak() }
+        case "resume": attempt { try resume() }
         case "update": quitForUpdate()
         default: break
         }
     }
+}
+
+/// A request that doesn't apply to the current state, such as resuming while already working. The app's controls
+/// only offer what applies, so the app ignores these; the CLI reports them.
+struct NotApplicable: LocalizedError {
+    let message: String
+    init(_ message: String) { self.message = message }
+    var errorDescription: String? { message }
 }

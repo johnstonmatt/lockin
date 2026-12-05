@@ -53,7 +53,7 @@ class StoreTestCase: XCTestCase {
         store.journal.draft = tasks.map { Todo(title: $0) }
         if let hours { store.journal.hours = hours }
         store.lockSession = hardcore
-        store.start()
+        XCTAssertNoThrow(try store.start())
         return store
     }
 

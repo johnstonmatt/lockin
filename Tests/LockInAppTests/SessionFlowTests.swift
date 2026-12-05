@@ -13,17 +13,17 @@ final class SessionFlowTests: StoreTestCase {
     }
     @MainActor func testEmptySessionPersistsAndRequiresReviewBeforeRestarting() throws {
         let store = makeStore()
-        store.start()
+        try store.start()
         XCTAssertTrue(store.active)
         let id = try XCTUnwrap(store.workLog?.id)
         XCTAssertTrue(try sessionFile(id).tasks.isEmpty)
         XCTAssertEqual(makeStore().workLog?.id, id)
-        store.endSession(reason: "Done")
-        store.start()
+        try store.endSession(reason: "Done")
+        XCTAssertThrowsError(try store.start())
         XCTAssertFalse(store.active)
         XCTAssertEqual(store.journal.pendingReviewID, id)
         store.completeReview()
-        store.start()
+        try store.start()
         XCTAssertTrue(store.active)
         XCTAssertNotEqual(store.workLog?.id, id)
     }
@@ -32,22 +32,22 @@ final class SessionFlowTests: StoreTestCase {
         let store = makeStore()
         store.journal.draft = [Todo(title: "Test TODO")]
         store.journal.hours = 1
-        store.start()
+        try store.start()
         XCTAssertTrue(store.active)
         let id = try XCTUnwrap(store.workLog?.id)
         XCTAssertTrue(FileManager.default.fileExists(atPath: try sessionURL(id).path))
-        store.pause(reason: "  ")
+        XCTAssertThrowsError(try store.pause(reason: "  "))
         XCTAssertEqual(store.workLog?.phase, .work)
-        store.pause(reason: "Meeting")
+        try store.pause(reason: "Meeting")
         XCTAssertEqual(store.workLog?.phase, .pause)
         XCTAssertEqual(try sessionFile(id).intervals.last?.reason, "Meeting")
-        store.resume()
+        try store.resume()
         let index = store.journal.sessions.count - 1
         advance(store, by: 3601)
         XCTAssertTrue(store.active, "reaching the target starts overtime")
         XCTAssertEqual(store.workLog?.phase, .overtime)
         XCTAssertTrue(store.timerText.hasPrefix("+"))
-        store.finishSession()
+        try store.finishSession()
         XCTAssertFalse(store.active)
         XCTAssertTrue(store.showReview)
         XCTAssertEqual(store.journal.pendingReviewID, id)
@@ -70,12 +70,12 @@ final class SessionFlowTests: StoreTestCase {
         let store = makeStore()
         store.journal.draft = [Todo(title: "Yesterday's task")]
         store.journal.hours = 4
-        store.start()
+        try store.start()
         let id = try XCTUnwrap(store.workLog?.id)
-        store.pause(reason: "End of day")
-        store.endSession(reason: "")
+        try store.pause(reason: "End of day")
+        XCTAssertThrowsError(try store.endSession(reason: ""))
         XCTAssertTrue(store.active, "blank reason must not end the session")
-        store.endSession(reason: "Starting a new day")
+        try store.endSession(reason: "Starting a new day")
         XCTAssertFalse(store.active)
         XCTAssertNil(store.workLog)
         XCTAssertEqual(store.journal.pendingReviewID, id)
@@ -86,13 +86,13 @@ final class SessionFlowTests: StoreTestCase {
         store.journal.sessions[0].todos[0].rollForward = true
         store.completeReview()
         XCTAssertEqual(store.journal.draft.map(\.title), ["Yesterday's task"])
-        store.start()
+        try store.start()
         XCTAssertTrue(store.active)
         XCTAssertNotEqual(store.workLog?.id, id)
     }
     @MainActor func testStartNewDayIsBlockedInHardcoreMode() throws {
         let store = startedStore(tasks: ["Locked"], hardcore: true)
-        store.endSession(reason: "Starting a new day")
+        XCTAssertThrowsError(try store.endSession(reason: "Starting a new day"))
         XCTAssertTrue(store.active)
         XCTAssertNotNil(store.workLog)
     }
@@ -106,7 +106,7 @@ final class SessionFlowTests: StoreTestCase {
             request()
             XCTAssertTrue(store.showPause, "a pause is recorded, so Hardcore Mode allows it")
         }
-        store.pause(reason: "Fire alarm")
+        try store.pause(reason: "Fire alarm")
         XCTAssertEqual(store.workLog?.phase, .pause)
         XCTAssertFalse(store.shouldQuit(), "Hardcore Mode holds until the target, paused or not")
     }
@@ -114,12 +114,12 @@ final class SessionFlowTests: StoreTestCase {
         let store = startedStore(tasks: ["Work"])
         XCTAssertFalse(store.shouldQuit())
         XCTAssertTrue(store.showPause)
-        store.pause(reason: "Done for now")
+        try store.pause(reason: "Done for now")
         XCTAssertTrue(store.shouldQuit())
     }
     @MainActor func testFinishIsRefusedBeforeTheTarget() throws {
         let store = startedStore(tasks: ["Work"])
-        store.finishSession()
+        XCTAssertThrowsError(try store.finishSession())
         XCTAssertTrue(store.active)
         XCTAssertEqual(store.workLog?.phase, .work)
     }
@@ -128,12 +128,12 @@ final class SessionFlowTests: StoreTestCase {
         store.journal.draft = [Todo(title: "Locked")]
         store.journal.hours = 1
         store.lockSession = true
-        store.start()
+        try store.start()
         XCTAssertTrue(store.locked)
         advance(store, by: 3601)
         XCTAssertEqual(store.workLog?.phase, .overtime)
         XCTAssertFalse(store.locked, "the target is met, so Hardcore Mode no longer holds")
-        store.finishSession()
+        try store.finishSession()
         XCTAssertFalse(store.active)
         XCTAssertTrue(try XCTUnwrap(store.journal.sessions.last).finishedNaturally)
     }
@@ -143,7 +143,7 @@ final class SessionFlowTests: StoreTestCase {
         XCTAssertThrowsError(try store.addWork("   "))
         XCTAssertThrowsError(try store.addWork(WorkInput(title: "Bad link", link: "notaurl")))
         try store.addWork("  Surprise bug - https://example.com/task  ")
-        store.pause(reason: "Lunch")
+        try store.pause(reason: "Lunch")
         try store.addWork("Added while paused")
         XCTAssertEqual(store.workLog?.todos.map(\.title), ["Planned", "Surprise bug", "Added while paused"])
         let saved = try sessionFile(id)
@@ -171,7 +171,7 @@ final class SessionFlowTests: StoreTestCase {
         let store = makeStore()
         let quits = countQuits(of: store)
         store.journal.draft = [Todo(title: "Work")]
-        store.start()
+        try store.start()
         store.handleURL(URL(string: "lockin://update")!)
         XCTAssertEqual(quits(), 1)
         XCTAssertEqual(store.workLog?.phase, .pause)
@@ -201,8 +201,8 @@ final class SessionFlowTests: StoreTestCase {
         let store = makeStore()
         let quits = countQuits(of: store)
         store.journal.draft = [Todo(title: "Work")]
-        store.start()
-        store.pause(reason: "Lunch")
+        try store.start()
+        try store.pause(reason: "Lunch")
         store.quitForUpdate()
         XCTAssertEqual(quits(), 1)
         XCTAssertNil(store.journal.resumeAfterUpdateID)
@@ -215,7 +215,7 @@ final class SessionFlowTests: StoreTestCase {
         let quits = countQuits(of: store)
         store.journal.draft = [Todo(title: "Work")]
         store.lockSession = true
-        store.start()
+        try store.start()
         store.quitForUpdate()
         XCTAssertEqual(quits(), 0)
         XCTAssertEqual(store.workLog?.phase, .work)
@@ -223,7 +223,7 @@ final class SessionFlowTests: StoreTestCase {
     }
     @MainActor func testReviewEditsAreSavedOrRolledBack() throws {
         let store = startedStore(tasks: ["Ship"])
-        store.endSession(reason: "Done for today")
+        try store.endSession(reason: "Done for today")
         store.reviewTasks[0].rollForward = true
         XCTAssertEqual(makeStore().reviewTasks.first?.rollForward, true, "review edits are saved as they're made")
         // A file where the sessions directory should be makes every write fail.
@@ -242,12 +242,12 @@ final class SessionFlowTests: StoreTestCase {
         try Data().write(to: Storage.sessionsDirectory(in: directory))
 
         store.showPause = true
-        store.pause(reason: "Lunch")
+        store.attempt { try store.pause(reason: "Lunch") }
         XCTAssertEqual(store.workLog, previous)
         XCTAssertTrue(store.showPause)
         XCTAssertTrue(store.message?.contains("Could not save") == true)
 
-        store.takeBreak()
+        store.attempt { try store.takeBreak() }
         XCTAssertEqual(store.workLog, previous)
         XCTAssertTrue(store.message?.contains("Could not save") == true)
 
@@ -267,12 +267,12 @@ final class SessionFlowTests: StoreTestCase {
     @MainActor func testFinishedSessionsAreNotRewrittenOnEveryCheckpoint() throws {
         let store = startedStore(tasks: ["First"])
         let id = try XCTUnwrap(store.workLog?.id)
-        store.endSession(reason: "Done")
+        try store.endSession(reason: "Done")
         store.completeReview()
         let file = try sessionURL(id)
         try "edited elsewhere".write(to: file, atomically: true, encoding: .utf8)
         store.journal.draft = [Todo(title: "Second")]
-        store.start()
+        try store.start()
         store.persist()
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "edited elsewhere", "an unchanged session is skipped")
         XCTAssertTrue(FileManager.default.fileExists(atPath: try sessionURL(try XCTUnwrap(store.workLog?.id)).path))
@@ -296,7 +296,7 @@ final class SessionFlowTests: StoreTestCase {
 
         // A break interrupted by sleep is a break again on waking, while break time is left.
         advance(store, by: 3600)
-        store.takeBreak()
+        try store.takeBreak()
         store.pauseForSleep()
         store.resumeAfterWake()
         XCTAssertEqual(store.workLog?.phase, .break)
@@ -308,22 +308,22 @@ final class SessionFlowTests: StoreTestCase {
         let store = makeStore()
         XCTAssertNotNil(store.message)
         store.journal.draft = [Todo(title: "Task")]
-        store.start()
+        XCTAssertThrowsError(try store.start())
         XCTAssertFalse(store.active, "nothing starts that couldn't be saved")
         store.persist()
         XCTAssertEqual(try String(contentsOf: settings, encoding: .utf8), "{ broken")
     }
     @MainActor func testWakingLeavesOtherPausesAlone() throws {
         let store = startedStore(tasks: ["Task"])
-        store.pause(reason: "Lunch")
+        try store.pause(reason: "Lunch")
         store.pauseForSleep()
         store.resumeAfterWake()
         XCTAssertEqual(store.workLog?.phase, .pause, "your own pause isn't resumed")
 
-        store.resume()
+        try store.resume()
         store.pauseForSleep()
-        store.resume()
-        store.pause(reason: "Changed my mind")
+        try store.resume()
+        try store.pause(reason: "Changed my mind")
         store.resumeAfterWake()
         XCTAssertEqual(store.workLog?.intervals.last?.reason, "Changed my mind", "a pause made after sleep is left alone")
     }
