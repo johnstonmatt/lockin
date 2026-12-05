@@ -194,6 +194,7 @@ final class SessionFlowTests: StoreTestCase {
         XCTAssertEqual(store.workLog?.breakBalance(at: clock.now), 0)
         XCTAssertEqual(makeStore().workLog?.breakMinutesPerHour, 0, "a relaunch reads the rate the session started with")
     }
+
     @MainActor func testRelaunchCountsTimeTheAppWasNotRunningAsAPause() throws {
         _ = startedStore(tasks: ["Work"])
         let started = clock.now

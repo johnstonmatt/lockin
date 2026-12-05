@@ -94,6 +94,8 @@ final class SchemaValidator {
                 if let array = value as? [Any], let minimum = rule as? Int, array.count < minimum { fail("needs at least \(minimum) items") }
             case "minimum":
                 if let number = Self.number(value), let minimum = rule as? Double, number < minimum { fail("below \(minimum)") }
+            case "maximum":
+                if let number = Self.number(value), let maximum = rule as? Double, number > maximum { fail("above \(maximum)") }
             case "minLength":
                 if let text = value as? String, let minimum = rule as? Int, text.count < minimum { fail("shorter than \(minimum)") }
             case "pattern":
