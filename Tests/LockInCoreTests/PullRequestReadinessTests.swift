@@ -118,7 +118,7 @@ func readinessResponse(head: String = "abc", commit: String = "abc", error: Bool
                        more: Bool = false, merge: String = "CLEAN") throws -> Data {
     var object: [String: Any] = ["data": ["repository": ["pullRequest": [
         "headRefOid": head, "isDraft": false, "reviewDecision": "APPROVED", "mergeStateStatus": merge,
-        "commits": ["nodes": [["commit": ["oid": commit, "statusCheckRollup": ["contexts": ["pageInfo": ["hasNextPage": more], "nodes": checks]]]]]]
+        "commits": ["nodes": [["commit": ["oid": commit, "statusCheckRollup": ["contexts": ["pageInfo": ["hasNextPage": more, "endCursor": more ? "next" as Any : NSNull()], "nodes": checks]]]]]]
     ]]]]
     if error { object["errors"] = [["message": "denied"]] }
     return try JSONSerialization.data(withJSONObject: object)

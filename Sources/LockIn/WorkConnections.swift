@@ -44,7 +44,7 @@ enum WorkConnections {
                 throw LockInError("Add your Linear personal API key in Connections first.")
             }
             return try await linear(key: key).fetch(input)
-        }, enrichGitHub: { try await github.enrich($0) })
+        }, enrichGitHub: { try await github(token: GitHubToken()).enrich($0) })
     }
 
     static func linear(key: String) -> LinearGraphClient {
@@ -64,60 +64,94 @@ enum WorkConnections {
         }
     }
 
-    static var github: GitHubGraphClient {
+    static func github(token: GitHubToken) -> GitHubGraphClient {
         GitHubGraphClient(request: { route in
-            try await gitHub(["--method", "GET", route])
+            try await gitHub(URLRequest(url: URL(string: "https://api.github.com/" + route)!), token: token)
         }, readinessRequest: { reference in
             let parts = reference.repository.split(separator: "/").map(String.init)
-            return try await gitHub(["graphql", "--paginate", "--slurp", "-f", "query=" + GitHubReadinessResponse.query,
-                                     "-f", "owner=" + parts[0], "-f", "name=" + parts[1],
-                                     "-F", "number=\(reference.number)"])
+            var pages: [Data] = [], cursor: String?
+            repeat {
+                var variables: [String: Any] = ["owner": parts[0], "name": parts[1], "number": reference.number]
+                if let cursor { variables["endCursor"] = cursor }
+                var request = URLRequest(url: URL(string: "https://api.github.com/graphql")!)
+                request.httpMethod = "POST"
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                request.httpBody = try JSONSerialization.data(withJSONObject: ["query": GitHubReadinessResponse.query, "variables": variables])
+                let page = try await gitHub(request, token: token)
+                pages.append(page)
+                cursor = GitHubReadinessResponse.nextCursor(after: page)
+            } while cursor != nil && pages.count < 20
+            // An array of pages, as the decoder expects; one left unread fails it as incomplete.
+            return Data("[".utf8) + pages.joined(separator: Data(",".utf8)) + Data("]".utf8)
         })
     }
 
-    /// Runs `gh api` off the main actor; gh blocks until it exits, so cancellation is checked on either side.
-    private static func gitHub(_ arguments: [String]) async throws -> Data {
-        try Task.checkCancellation()
-        let data = try await Task.detached(priority: .userInitiated) { try runGitHub(arguments) }.value
-        try Task.checkCancellation()
-        return data
+    /// Ephemeral, so responses read with the user's token are never cached on disk.
+    private static let session = URLSession(configuration: .ephemeral)
+
+    /// Sends a read request to GitHub's API with the token gh signed in with.
+    private static func gitHub(_ request: URLRequest, token: GitHubToken) async throws -> Data {
+        var request = request
+        request.timeoutInterval = 30
+        request.setValue("Bearer " + (try await token.value()), forHTTPHeaderField: "Authorization")
+        request.setValue("*/*", forHTTPHeaderField: "Accept")
+        request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
+        let data: Data, response: URLResponse
+        do { (data, response) = try await session.data(for: request) }
+        catch let error as URLError where error.code == .cancelled { throw CancellationError() }
+        catch let error as URLError where error.code == .timedOut { throw LockInError("GitHub request timed out. Check your connection.") }
+        let http = response as? HTTPURLResponse
+        let code = http?.statusCode ?? 0
+        if (200..<300).contains(code) { return data }
+        if code == 401 { throw LockInError("GitHub rejected the GitHub CLI sign-in. Run gh auth login.") }
+        // GitHub signals both its primary and secondary limits with 403 or 429 and these headers.
+        if code == 429 || (code == 403 && (http?.value(forHTTPHeaderField: "x-ratelimit-remaining") == "0"
+                                          || http?.value(forHTTPHeaderField: "retry-after") != nil)) {
+            throw LockInError("GitHub is rate limiting requests. Wait before refreshing.")
+        }
+        throw LockInError("GitHub couldn't read this repository. Run gh auth login and check repository access.")
+    }
+}
+
+/// The token gh is signed in with, read on the first GitHub request of an import and reused for the rest of it.
+/// gh keeps storing and renewing it; Lock In holds it only in memory, for one import.
+actor GitHubToken {
+    private var read: Task<String, Error>?
+
+    func value() async throws -> String {
+        if read == nil { read = Task.detached(priority: .userInitiated) { try GitHubToken.readFromGitHubCLI() } }
+        return try await read!.value
     }
 
-    /// gh owns its credentials; only JSON from read-only endpoints crosses into the app.
-    private static func runGitHub(_ arguments: [String]) throws -> Data {
+    private static func readFromGitHubCLI() throws -> String {
         let manager = FileManager.default
         let directories = ["/opt/homebrew/bin", "/usr/local/bin"] + (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)
         guard let executable = directories.map({ URL(fileURLWithPath: $0).appendingPathComponent("gh") })
             .first(where: { manager.isExecutableFile(atPath: $0.path) }) else {
             throw LockInError("Install GitHub CLI and run gh auth login to load pull requests.")
         }
-        let folder = manager.temporaryDirectory.appendingPathComponent("lockin-github-\(UUID().uuidString)")
-        try manager.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        defer { try? manager.removeItem(at: folder) }
-        let output = folder.appendingPathComponent("response")
-        manager.createFile(atPath: output.path, contents: nil, attributes: [.posixPermissions: 0o600])
-        let handle = try FileHandle(forWritingTo: output)
-        defer { try? handle.close() }
         let process = Process()
         process.executableURL = executable
-        process.arguments = ["api", "--hostname", "github.com"] + arguments
+        process.arguments = ["auth", "token", "--hostname", "github.com"]
         var environment = ProcessInfo.processInfo.environment
         environment["GH_PROMPT_DISABLED"] = "1"
-        environment["GH_PAGER"] = "cat"
         process.environment = environment
+        // A token is a single short line, so the pipe never fills before gh exits.
+        let output = Pipe()
         process.standardInput = FileHandle.nullDevice
-        process.standardOutput = handle
+        process.standardOutput = output
         process.standardError = FileHandle.nullDevice
         let finished = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in finished.signal() }
         try process.run()
         if finished.wait(timeout: .now() + 35) == .timedOut {
             process.terminate()
-            throw LockInError("GitHub request timed out. Check your connection.")
+            throw LockInError("GitHub CLI didn't respond. Check that gh auth status works in Terminal.")
         }
-        guard process.terminationStatus == 0 else {
-            throw LockInError("GitHub couldn't read this repository. Run gh auth login and check repository access.")
+        let token = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).trimmed
+        guard process.terminationStatus == 0, !token.isEmpty else {
+            throw LockInError("Sign in to GitHub CLI: run gh auth login in Terminal.")
         }
-        return try Data(contentsOf: output)
+        return token
     }
 }

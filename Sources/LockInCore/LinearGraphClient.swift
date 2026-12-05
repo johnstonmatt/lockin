@@ -101,39 +101,59 @@ public struct LinearGraphClient: Sendable {
         return result
     }
 
+    /// How many issues are read at once.
+    static let concurrency = 4
+
+    /// Every child, attachment and relation of an issue.
+    private struct Details: Sendable {
+        var children: [Issue]
+        var attachments: [Attachment]
+        var relations: [Relation]
+    }
+
+    private func details(_ issue: Issue, prefetched: Expanded?) async throws -> Details {
+        let expanded = if let prefetched { prefetched } else { try await self.expanded(issue.id) }
+        return try await Details(
+            children: all(expanded.children, field: "children", fields: Self.fields, id: issue.id),
+            attachments: all(expanded.attachments, field: "attachments", fields: "url title", id: issue.id),
+            relations: all(expanded.relations, field: "relations", fields: Self.relationFields, id: issue.id)
+                + all(expanded.inverseRelations, field: "inverseRelations", fields: Self.relationFields, id: issue.id))
+    }
+
     public func fetch(_ input: String) async throws -> WorkImportResult {
         guard let identifier = Self.issueIdentifier(from: input) else { throw LockInError("Enter a Linear issue URL or issue identifier.") }
         let root = try await expanded(identifier)
-        var queue = [root.issue], seen = Set<String>(), nodes: [String: WorkNode] = [:], edges: [WorkEdge] = []
-        var fetched = [root.issue.id: root]
-        while !queue.isEmpty {
+        var frontier = [root.issue], seen = Set<String>(), nodes: [String: WorkNode] = [:], edges: [WorkEdge] = []
+        // Breadth-first, one level of the tree at a time; merging each level in order keeps results deterministic.
+        while !frontier.isEmpty {
             try Task.checkCancellation()
-            let current = queue.removeFirst()
-            guard seen.insert(current.id).inserted else { continue }
+            let level = frontier.filter { seen.insert($0.id).inserted }
             guard seen.count <= 250 else { throw LockInError("This tree exceeds 250 issues. Import a smaller subtree.") }
-            nodes[current.node.id] = current.node
-            let expanded: Expanded
-            if let known = fetched.removeValue(forKey: current.id) { expanded = known } else { expanded = try await self.expanded(current.id) }
-            for child in try await all(expanded.children, field: "children", fields: Self.fields, id: current.id) {
-                edges.append(WorkEdge(from: current.node.id, to: child.node.id, kind: .contains, source: .linear))
-                queue.append(child)
+            for issue in level { nodes[issue.node.id] = issue.node }
+            let found = try await level.concurrentMap(limit: Self.concurrency) {
+                try await details($0, prefetched: $0.id == root.issue.id ? root : nil)
             }
-            for attachment in try await all(expanded.attachments, field: "attachments", fields: "url title", id: current.id) {
-                guard let pr = PullRequestReference(url: attachment.url) else { continue }
-                let id = pr.nodeID
-                if nodes[id] == nil {
-                    nodes[id] = WorkNode(id: id, kind: .pullRequest, title: attachment.title, url: pr.url,
-                                         label: pr.key, status: WorkNode.PullRequestState.notFetched.rawValue)
+            frontier = []
+            for (current, details) in zip(level, found) {
+                for child in details.children {
+                    edges.append(WorkEdge(from: current.node.id, to: child.node.id, kind: .contains, source: .linear))
+                    frontier.append(child)
                 }
-                edges.append(WorkEdge(from: current.node.id, to: id, kind: .implements, source: .linear))
-            }
-            let relations = try await all(expanded.relations, field: "relations", fields: Self.relationFields, id: current.id)
-                + all(expanded.inverseRelations, field: "inverseRelations", fields: Self.relationFields, id: current.id)
-            for relation in relations where relation.type == "blocks" {
-                for issue in [relation.issue, relation.relatedIssue] where nodes[issue.node.id] == nil {
-                    var node = issue.node; node.context = true; nodes[node.id] = node
+                for attachment in details.attachments {
+                    guard let pr = PullRequestReference(url: attachment.url) else { continue }
+                    let id = pr.nodeID
+                    if nodes[id] == nil {
+                        nodes[id] = WorkNode(id: id, kind: .pullRequest, title: attachment.title, url: pr.url,
+                                             label: pr.key, status: WorkNode.PullRequestState.notFetched.rawValue)
+                    }
+                    edges.append(WorkEdge(from: current.node.id, to: id, kind: .implements, source: .linear))
                 }
-                edges.append(WorkEdge(from: relation.issue.node.id, to: relation.relatedIssue.node.id, kind: .depends, source: .linear))
+                for relation in details.relations where relation.type == "blocks" {
+                    for issue in [relation.issue, relation.relatedIssue] where nodes[issue.node.id] == nil {
+                        var node = issue.node; node.context = true; nodes[node.id] = node
+                    }
+                    edges.append(WorkEdge(from: relation.issue.node.id, to: relation.relatedIssue.node.id, kind: .depends, source: .linear))
+                }
             }
         }
         return WorkImportResult(nodes: nodes.values.sorted { $0.id < $1.id },

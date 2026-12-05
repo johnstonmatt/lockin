@@ -20,6 +20,27 @@ public enum GitHubReadinessResponse {
     }
     """
 
+    /// The cursor for the page of checks after `page`, a response to `query`, or nil on the last page.
+    /// A response that can't be read has no next page; `decode` reports why.
+    public static func nextCursor(after page: Data) -> String? {
+        struct Envelope: Decodable {
+            struct Data: Decodable { var repository: Repository? }
+            struct Repository: Decodable { var pullRequest: PR? }
+            struct PR: Decodable { var commits: Commits }
+            struct Commits: Decodable { var nodes: [Node] }
+            struct Node: Decodable { var commit: Commit }
+            struct Commit: Decodable { var statusCheckRollup: Rollup? }
+            struct Rollup: Decodable { var contexts: Contexts }
+            struct Contexts: Decodable { var pageInfo: PageInfo }
+            struct PageInfo: Decodable { var hasNextPage: Bool; var endCursor: String? }
+            var data: Data?
+        }
+        guard let envelope = try? JSONDecoder().decode(Envelope.self, from: page),
+              let info = envelope.data?.repository?.pullRequest?.commits.nodes.last?.commit.statusCheckRollup?.contexts.pageInfo,
+              info.hasNextPage else { return nil }
+        return info.endCursor
+    }
+
     private struct Check: Decodable {
         var status: String?
         var conclusion: String?
