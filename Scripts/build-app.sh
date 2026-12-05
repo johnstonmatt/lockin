@@ -9,8 +9,20 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 IDENTITY="${CODESIGN_IDENTITY:--}"
 
-swift build -c release
-BIN_DIR="$(swift build -c release --show-bin-path)"
+# macOS picks the app's appearance from the SDK version recorded in the binary. SwiftPM's swiftbuild backend
+# links with clang --sysroot, from which clang can't read the SDK version, so it records the deployment target
+# instead and the app gets the macOS 14 appearance. -isysroot gives clang the version.
+SDK="$(xcrun --sdk macosx --show-sdk-path)"
+BUILD_FLAGS=(-c release -Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$SDK")
+swift build "${BUILD_FLAGS[@]}"
+BIN_DIR="$(swift build "${BUILD_FLAGS[@]}" --show-bin-path)"
+SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
+LINKED_SDK="$(vtool -show-build "$BIN_DIR/LockIn" | awk '$1 == "sdk" { print $2 }')"
+if [ "$LINKED_SDK" != "$SDK_VERSION" ]; then
+  printf 'LockIn records SDK %s, not %s, so it would launch with the macOS %s appearance.\n' \
+    "$LINKED_SDK" "$SDK_VERSION" "$LINKED_SDK" >&2
+  exit 1
+fi
 APP="dist/Lock In.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources"
