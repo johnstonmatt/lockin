@@ -124,40 +124,6 @@ import LockInCore
         if log.targetReached(at: now) { return "+" + WorkStats.clock(log.seconds(.overtime, at: now)) }
         return WorkStats.clock(log.remaining(at: now))
     }
-    func updateProfile(_ edit: (inout Profile) -> Void) {
-        guard canEdit, let index = state.profiles.firstIndex(where: { $0.id == profile.id }) else { return }
-        edit(&state.profiles[index]); persist()
-    }
-    func select(_ id: UUID) { guard !active else { return }; state.selectedProfileID = id; persist() }
-    func addProfile() {
-        guard !active else { return }
-        let new = Profile(name: "New profile", symbol: "sparkles")
-        state.profiles.append(new); state.selectedProfileID = new.id; persist()
-    }
-    func deleteProfile() {
-        guard canEdit, state.profiles.count > 1 else { return }
-        let id = profile.id
-        state.profiles.removeAll { $0.id == id }
-        state.selectedProfileID = state.profiles[0].id; persist()
-    }
-    /// Why websites can't be removed right now, or nil when they can.
-    var websiteRemovalLockedReason: String? {
-        if active { return "Websites can be removed once this session ends. During a session, the list can only get stricter." }
-        if !canEdit { return "This profile is password protected. Unlock it in Settings to remove websites." }
-        return nil
-    }
-    /// During a session only a block list can grow, as it only gets stricter; otherwise the profile must be editable.
-    var canAddWebsite: Bool { state.session.map { $0.profile.blockingMode == .block } ?? canEdit }
-    func addWebsite(_ raw: String) {
-        guard let rule = WebsiteRule.normalize(raw) else { message = "Enter a domain or website URL, such as reddit.com or youtube.com/shorts."; return }
-        // Locked block lists can only become stricter. Allow lists cannot be expanded.
-        if var session = state.session {
-            guard session.profile.blockingMode == .block else { message = "Allow lists cannot be expanded during a session."; return }
-            if !session.profile.websites.contains(rule) { session.profile.websites.append(rule) }
-            state.session = session; persist(); return
-        }
-        updateProfile { if !$0.websites.contains(rule) { $0.websites.append(rule) } }
-    }
     func start() {
         guard !active, writable else { return }
         now = clock()
@@ -231,13 +197,6 @@ import LockInCore
         guard change(&journal.sessions[index], now) else { return false }
         if journal.sessions[index].phase?.isFocused != true { blocker.deactivate() }
         runHook(hook); persist(); return true
-    }
-    /// Records an event on the running session, e.g. from `lockin event add`.
-    func addEvent(_ text: String) throws {
-        guard let index = journal.openSessionIndex else { throw LockInError("No session is running. Events are recorded on the running session.") }
-        var log = journal.sessions[index]
-        guard log.addEvent(text, at: clock()) else { throw LockInError("An event needs some text.") }
-        try commitJournal { $0.sessions[index] = log }
     }
     /// `lockin://update`, sent by Scripts/install.sh (and so by `lockin upgrade`): pauses a working or break phase,
     /// remembers to resume after relaunch, then quits.
@@ -346,40 +305,6 @@ import LockInCore
         } catch { journal = previous; throw error }
         syncLocalWork()
     }
-    /// The plan's work target, saved as it's edited.
-    var plannedHours: Double {
-        get { journal.hours }
-        set { if newValue.isFinite { attempt { try commitJournal { $0.hours = newValue } } } }
-    }
-    /// The pending review's tasks, saved as they're edited so a review survives quitting.
-    var reviewTasks: [Todo] {
-        get { reviewIndex.map { journal.sessions[$0].todos } ?? [] }
-        set {
-            guard let index = reviewIndex else { return }
-            attempt { try commitJournal { $0.sessions[index].todos = newValue } }
-        }
-    }
-    func completeReview() {
-        guard let index = reviewIndex, journal.sessions[index].todos.allSatisfy(\.validLink) else { message = "Check the task links before saving."; return }
-        let saved = attempt {
-            try commitJournal { journal in
-                journal.setPlan(journal.sessions[index].rolledTodos)
-                journal.sessions[index].reviewed = true
-                journal.pendingReviewID = nil
-            }
-        }
-        if saved { showReview = false }
-    }
-    func setPassword(_ password: String) {
-        guard !password.isEmpty else { return }
-        updateProfile { $0.setPassword(password) }
-        unlockedProfiles.remove(profile.id)
-    }
-    func unlock(_ password: String) {
-        guard profile.passwordHash != nil else { return }
-        if profile.passwordMatches(password) { unlockedProfiles.insert(profile.id) }
-        else { message = "That password didn’t match." }
-    }
     func runHook(_ event: HookEvent) {
         guard let session = state.session, let script = session.profile.hooks[event.rawValue], !script.isBlank else { return }
         let process = Process(); process.executableURL = URL(fileURLWithPath: "/bin/zsh"); process.arguments = ["-c", script]
@@ -401,25 +326,5 @@ import LockInCore
         case "update": quitForUpdate()
         default: break
         }
-    }
-}
-
-enum MainWindow {
-    static let id = "main"
-}
-
-extension OpenWindowAction {
-    /// Opens (or focuses) the main window and brings Lock In forward, e.g. from the menu bar panel.
-    @MainActor func main() {
-        self(id: MainWindow.id)
-        NSApp.activate(ignoringOtherApps: true)
-    }
-}
-
-extension NSApplication {
-    /// Brings Lock In forward with its main window, e.g. for a review or a pause prompt.
-    func showMainWindow() {
-        activate(ignoringOtherApps: true)
-        windows.first { $0.identifier?.rawValue == MainWindow.id }?.makeKeyAndOrderFront(nil)
     }
 }
