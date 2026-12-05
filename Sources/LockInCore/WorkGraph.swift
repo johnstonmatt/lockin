@@ -92,13 +92,15 @@ public struct WorkGraph: Codable, Equatable, Sendable {
     public var sequencing: (edges: [WorkEdge], conflicts: [WorkEdge]) {
         let candidates = nodeEdges.filter { $0.kind == .depends }.sorted { ($0.source.priority, $0.id) < ($1.source.priority, $1.id) }
         var accepted: [WorkEdge] = [], conflicts: [WorkEdge] = []
+        var downstream: [String: [String]] = [:]
         var pairs = Set<String>()
         for edge in candidates {
             guard !pairs.contains(edge.pair) else { continue }
-            if Self.hasPath(from: edge.to, to: edge.from, edges: accepted) {
+            if Self.closure(of: [edge.to], along: downstream).contains(edge.from) {
                 conflicts.append(edge)
             } else {
                 accepted.append(edge); pairs.insert(edge.pair)
+                downstream[edge.from, default: []].append(edge.to)
             }
         }
         return (accepted, conflicts)
@@ -138,13 +140,18 @@ public struct WorkGraph: Codable, Equatable, Sendable {
     }
 
     public mutating func merge(_ result: WorkImportResult) {
+        var indices = Dictionary(nodes.enumerated().map { ($0.element.id, $0.offset) },
+                                 uniquingKeysWith: { first, _ in first })
         for node in result.nodes {
-            if let index = nodes.firstIndex(where: { $0.id == node.id }) {
+            if let index = indices[node.id] {
                 var updated = node
                 // A context-only reference must not downgrade a fully imported node.
                 if node.context && !nodes[index].context { updated.context = false }
                 nodes[index] = updated
-            } else { nodes.append(node) }
+            } else {
+                indices[node.id] = nodes.count
+                nodes.append(node)
+            }
         }
         imports.removeAll { $0.id == result.snapshot.id }
         imports.append(result.snapshot)
