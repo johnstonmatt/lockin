@@ -161,6 +161,47 @@ final class FileFormatTests: XCTestCase {
         XCTAssertNil(contents.checkpoint)
     }
 
+    func testInvalidSessionsDirectoryIsReported() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let folder = Storage.sessionsDirectory(in: directory)
+        try Data("not a directory".utf8).write(to: folder)
+        XCTAssertThrowsError(try Storage.load(from: directory)) { error in
+            XCTAssertEqual((error as? Storage.ReadError)?.file, folder)
+        }
+    }
+
+    func testDeletingAnAlreadyMissingSessionSucceeds() throws {
+        var journal = journal()
+        let writer = StorageWriter(directory: directory, timeZone: utc)
+        try writer.write(preferences: SavedState(), journal: journal, checkpoint: start)
+        let removed = journal.sessions.removeFirst()
+        let file = try XCTUnwrap(writer.file(for: removed.id))
+        try FileManager.default.removeItem(at: file)
+        try writer.write(preferences: SavedState(), journal: journal, checkpoint: start)
+        XCTAssertNil(writer.file(for: removed.id))
+        XCTAssertEqual(try Storage.load(from: directory).journal.sessions, journal.sessions)
+    }
+
+    func testFailedDeletionRetainsFileForRetry() throws {
+        var journal = JournalState()
+        let log = finishedSession()
+        journal.sessions = [log]
+        let writer = StorageWriter(directory: directory, timeZone: utc)
+        try writer.write(preferences: SavedState(), journal: journal, checkpoint: start)
+        let file = try XCTUnwrap(writer.file(for: log.id))
+        let folder = Storage.sessionsDirectory(in: directory)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path) }
+        journal.sessions = []
+        XCTAssertThrowsError(try writer.write(preferences: SavedState(), journal: journal, checkpoint: start))
+        XCTAssertEqual(writer.file(for: log.id), file)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+        try writer.write(preferences: SavedState(), journal: journal, checkpoint: start)
+        XCTAssertNil(writer.file(for: log.id))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
     // MARK: reading and writing ~/.lockin
 
     func testUnreadableSessionsAreSkippedAndNeverOverwritten() throws {

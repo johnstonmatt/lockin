@@ -58,7 +58,11 @@ public enum Storage {
             } catch { throw ReadError(file: settings, underlying: error) }
         }
         var seen = Set<UUID>()
-        let files = (try? FileManager.default.contentsOfDirectory(at: sessionsDirectory(in: directory), includingPropertiesForKeys: nil)) ?? []
+        let folder = sessionsDirectory(in: directory)
+        let files: [URL]
+        do { files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) }
+        catch where isMissingFile(error) { files = [] }
+        catch { throw ReadError(file: folder, underlying: error) }
         for url in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) where url.pathExtension == "json" {
             do {
                 let session = try readSession(at: url)
@@ -116,5 +120,11 @@ public enum Storage {
 
     private static func modified(_ url: URL) -> Date? {
         try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
+    }
+
+    static func isMissingFile(_ error: Error) -> Bool {
+        let error = error as NSError
+        return error.domain == NSCocoaErrorDomain
+            && [CocoaError.fileNoSuchFile.rawValue, CocoaError.fileReadNoSuchFile.rawValue].contains(error.code)
     }
 }
