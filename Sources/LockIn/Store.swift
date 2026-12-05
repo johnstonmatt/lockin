@@ -180,23 +180,29 @@ import LockInCore
         }
     }
     func takeBreak() {
-        guard workLog != nil else { return }
-        if !changePhase(hook: .break, { $0.takeBreak(at: $1) }), workLog != nil {
-            message = "Work earns \(WorkLog.breakRateText). No break time is available yet."
+        changePhase(hook: .break, refusal: "Work earns \(WorkLog.breakRateText). No break time is available yet.") {
+            $0.takeBreak(at: $1)
         }
     }
     func resume() {
         guard let log = workLog, log.phase?.isFocused == false else { return }
         changePhase(hook: .resume) { log, now in log.transition(to: log.focusPhase(at: now), at: now); return true }
     }
-    /// Brings the open session up to date, applies a phase change and, if it took effect, runs the hook and saves.
-    @discardableResult private func changePhase(hook: HookEvent, _ change: (inout WorkLog, Date) -> Bool) -> Bool {
+    /// Phase changes must be saved before hooks or blocking reflect them.
+    @discardableResult private func changePhase(hook: HookEvent, refusal: String? = nil,
+                                               _ change: (inout WorkLog, Date) -> Bool) -> Bool {
         guard let index = journal.openSessionIndex else { return false }
         let now = clock()
-        journal.sessions[index].advance(at: now)
-        guard change(&journal.sessions[index], now) else { return false }
-        if journal.sessions[index].phase?.isFocused != true { blocker.deactivate() }
-        runHook(hook); persist(); return true
+        var log = journal.sessions[index]
+        log.advance(at: now)
+        guard change(&log, now) else {
+            if let refusal { message = refusal }
+            return false
+        }
+        guard attempt({ try commitJournal { $0.sessions[index] = log } }) else { return false }
+        if log.phase?.isFocused != true { blocker.deactivate() }
+        runHook(hook)
+        return true
     }
     /// `lockin://update`, sent by Scripts/install.sh (and so by `lockin upgrade`): pauses a working or break phase,
     /// remembers to resume after relaunch, then quits.
@@ -294,8 +300,8 @@ import LockInCore
     @discardableResult func attempt(_ body: () throws -> Void) -> Bool {
         do { try body(); return true } catch { message = error.localizedDescription; return false }
     }
-    /// Applies a journal change and saves it. If the change throws or the journal can't be written,
-    /// the journal is put back as it was, so what's on screen always matches what's on disk.
+    /// Restores the in-memory journal on failure. StorageWriter tracks each successful file write
+    /// so a later save can reconcile a partially written journal.
     func commitJournal(_ change: (inout JournalState) throws -> Void) throws {
         let previous = journal
         do {

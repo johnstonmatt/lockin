@@ -233,6 +233,29 @@ final class SessionFlowTests: StoreTestCase {
         XCTAssertEqual(store.reviewTasks.map(\.title), ["Ship"], "the review on screen matches the one on disk")
         XCTAssertNotNil(store.message)
     }
+
+    @MainActor func testPhaseChangesKeepTheSessionWhenSavingFails() throws {
+        let store = startedStore()
+        advance(store, by: 600)
+        let previous = store.workLog
+        try FileManager.default.removeItem(at: Storage.sessionsDirectory(in: directory))
+        try Data().write(to: Storage.sessionsDirectory(in: directory))
+
+        store.showPause = true
+        store.pause(reason: "Lunch")
+        XCTAssertEqual(store.workLog, previous)
+        XCTAssertTrue(store.showPause)
+        XCTAssertTrue(store.message?.contains("Could not save") == true)
+
+        store.takeBreak()
+        XCTAssertEqual(store.workLog, previous)
+        XCTAssertTrue(store.message?.contains("Could not save") == true)
+
+        let quits = countQuits(of: store)
+        store.quitForUpdate()
+        XCTAssertEqual(quits(), 0)
+        XCTAssertEqual(store.workLog, previous)
+    }
     @MainActor func testTasksCanBeDeletedMidSession() throws {
         let store = startedStore(tasks: ["Keep", "Drop"])
         let drop = try XCTUnwrap(store.workLog?.todos.last)
