@@ -38,7 +38,6 @@ final class FileFormatTests: XCTestCase {
 
     func preferences() -> SavedState {
         var profile = Profile(name: "Deep work", symbol: "mountain.2")
-        profile.applications = [BlockedApp(name: "Slack", bundleID: "com.tinyspeck.slackmacgap")]
         profile.blockingMode = .allow
         profile.hooks = ["start": "say go", "stop": ""]
         profile.passwordSalt = "salt"; profile.passwordHash = "hash"

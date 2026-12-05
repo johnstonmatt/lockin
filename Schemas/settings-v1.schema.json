@@ -53,23 +53,13 @@
   "$defs": {
     "profile": {
       "type": "object",
-      "required": ["id", "name", "symbol", "websites", "applications", "blocking_mode", "hooks"],
+      "required": ["id", "name", "symbol", "websites", "blocking_mode", "hooks"],
       "additionalProperties": false,
       "properties": {
         "id": { "$ref": "session-v1.schema.json#/$defs/uuid" },
         "name": { "type": "string" },
         "symbol": { "type": "string", "description": "An SF Symbols name." },
         "websites": { "type": "array", "items": { "type": "string" }, "description": "Rules such as reddit.com or youtube.com/shorts. Subdomains match; paths match by prefix." },
-        "applications": {
-          "type": "array",
-          "description": "Apps hidden while focusing.",
-          "items": {
-            "type": "object",
-            "required": ["name", "bundle_id"],
-            "additionalProperties": false,
-            "properties": { "name": { "type": "string" }, "bundle_id": { "type": "string" } }
-          }
-        },
         "blocking_mode": { "enum": ["block", "allow"], "description": "block: the websites are blocked. allow: everything except the websites is blocked." },
         "hooks": {
           "type": "object",

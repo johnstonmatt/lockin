@@ -20,7 +20,7 @@ The installer also links `lockin` into `~/.local/bin`; add that directory to you
 For your first session:
 
 1. Optionally, open **Work** and choose **Add work**. Enter a task name or paste a link. You can also add work after starting a session.
-2. In **Distractions**, choose websites and applications to block.
+2. In **Distractions**, choose websites to block.
 3. Open a supported browser and click **Enable browser blocking**. Allow macOS Automation access when prompted.
 4. In **Focus**, set your target hours and start the session.
 
@@ -75,7 +75,7 @@ A merged PR satisfies its dependencies; a closed, unmerged PR does not. **Done f
 
 ## Blocking distractions
 
-Website rules support domains, subdomains, paths, and exact query matching. A path covers the pages below it by whole segment: `youtube.com/shorts` blocks `/shorts/abc` but not `/shortstack`. Choose a block list, or an allow list that blocks other HTTP/S pages. Application blocking repeatedly hides selected apps while preserving their running processes and unsaved work.
+Website rules support domains, subdomains, paths, and exact query matching. A path covers the pages below it by whole segment: `youtube.com/shorts` blocks `/shorts/abc` but not `/shortstack`. Choose a block list, or an allow list that blocks other HTTP/S pages.
 
 Browser blocking supports **Safari, Chrome, Brave, Edge, Vivaldi, and Arc**. It redirects matching tabs to a local focus page. Refresh that page to return to the original URL during a break; the URL is blocked again during work.
 
@@ -85,7 +85,6 @@ Keep these limits in mind:
 
 - The foreground browser tab is checked every 250 ms; background tabs are swept every two seconds. Browser responsiveness affects latency, and content can load before redirection.
 - Firefox, downloads, and non-browser traffic are not filtered. Lock In does not change hosts, proxy, or network settings.
-- Apps are hidden, not prevented from launching or terminated.
 - Lock In must stay running. Force-quitting it or editing local data bypasses enforcement, including Hardcore Mode.
 - Rules do not support arbitrary wildcards, regular expressions, or browser-specific settings.
 
