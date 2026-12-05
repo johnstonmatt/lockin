@@ -28,7 +28,7 @@ public struct GitHubGraphClient: Sendable {
         struct Entry: Decodable { var number: Int }
         var pull_requests: [Entry]
     }
-    /// The read-only REST endpoints the import uses, as `gh api` paths.
+    /// The read-only REST endpoints the import uses, as paths under https://api.github.com/.
     enum Route {
         case pullRequest(PullRequestReference)
         case stack(repository: String, number: Int)
@@ -62,9 +62,8 @@ public struct GitHubGraphClient: Sendable {
         var warning: String?
     }
 
-    /// A stack's PRs in order, read once per stack.
-    private func stackUpstream(_ membership: StackMembership, repository: String, seen stacks: inout Set<String>) async throws -> Upstream {
-        guard stacks.insert("\(repository.lowercased())#\(membership.number)").inserted else { return Upstream() }
+    /// A stack's PRs in order.
+    private func stackUpstream(_ membership: StackMembership, repository: String) async throws -> Upstream {
         let stack = try await get(Stack.self, .stack(repository: repository, number: membership.number))
         guard stack.pull_requests.count == membership.size else { throw LockInError("GitHub returned an incomplete stack. Try refreshing again.") }
         let refs = stack.pull_requests.compactMap { PullRequestReference(url: "https://github.com/\(repository)/pull/\($0.number)") }
@@ -74,16 +73,7 @@ public struct GitHubGraphClient: Sendable {
     }
 
     /// The one PR whose head is this PR's base branch, unless the base is the repository's default branch.
-    private func branchUpstream(_ pr: PR, _ reference: PullRequestReference, node: WorkNode,
-                                defaultBranches: inout [String: String]) async throws -> Upstream {
-        let repository = reference.repository.lowercased()
-        let defaultBranch: String
-        if let cached = defaultBranches[repository] {
-            defaultBranch = cached
-        } else {
-            defaultBranch = try await get(RepositoryDetails.self, .repository(reference.repository)).default_branch
-            defaultBranches[repository] = defaultBranch
-        }
+    private func branchUpstream(_ pr: PR, _ reference: PullRequestReference, node: WorkNode, defaultBranch: String) async throws -> Upstream {
         // Integration branches are boundaries, not upstream feature PRs.
         guard pr.base.ref != defaultBranch else { return Upstream() }
         let candidates = try await branchCandidates(for: pr, repository: reference.repository)
@@ -107,45 +97,97 @@ public struct GitHubGraphClient: Sendable {
         throw LockInError("Too many PRs match the base branch to infer an order.")
     }
 
+    /// How many PRs are read at once. Each also has a checks query in flight, well under GitHub's concurrency limits.
+    static let concurrency = 6
+
+    /// A PR as read, with its checks and reviews when it is still open.
+    private struct Fetched: Sendable {
+        var reference: PullRequestReference
+        var pr: PR
+        var node: WorkNode
+        var warning: String?
+    }
+
+    private func readiness(_ reference: PullRequestReference) async throws -> Data? {
+        guard let readinessRequest else { return nil }
+        return try await readinessRequest(reference)
+    }
+
+    /// Reads the PR and its checks together. The checks are kept only for open PRs and must match the head read here.
+    private func fetch(_ reference: PullRequestReference, associated: Set<String>) async throws -> Fetched {
+        async let checks = readiness(reference)
+        let pr: PR
+        do { pr = try await get(PR.self, .pullRequest(reference)) }
+        catch {
+            if error is CancellationError { throw error }
+            throw LockInError("Couldn't read \(reference.key). Check GitHub sign-in and repository access. The saved graph is unchanged.")
+        }
+        guard var node = pr.node else { throw LockInError("GitHub returned an invalid pull request URL.") }
+        node.context = !associated.contains(node.id)
+        var warning: String?
+        if !node.resolved && pr.state != "closed" {
+            do {
+                if let data = try await checks { node.readiness = try GitHubReadinessResponse.decode(data, expectedHeadOID: pr.head.sha) }
+            } catch {
+                try Task.checkCancellation()
+                warning = "Checks/reviews unavailable for \(reference.key): \(error.localizedDescription)"
+            }
+        }
+        return Fetched(reference: reference, pr: pr, node: node, warning: warning)
+    }
+
+    private enum UpstreamRead: Sendable {
+        case none
+        case stack(StackMembership, repository: String)
+        case branch(defaultBranch: String)
+    }
+
     public func enrich(_ imported: WorkImportResult) async throws -> WorkImportResult {
         var result = imported
         var nodes = Dictionary(uniqueKeysWithValues: result.nodes.map { ($0.id, $0) })
         let associated = Set(result.snapshot.edges.filter { $0.kind == .implements }.map(\.to))
-        var queue = result.nodes.compactMap { PullRequestReference(url: $0.url) }
+        var frontier = result.nodes.compactMap { PullRequestReference(url: $0.url) }
         var visited = Set<String>(), stacks = Set<String>()
         var defaultBranches: [String: String] = [:]
         var edges: [WorkEdge] = []
-        while !queue.isEmpty {
+        // Breadth-first, one wave of newly found PRs at a time; merging each wave in order keeps results deterministic.
+        while !frontier.isEmpty {
             try Task.checkCancellation()
-            let reference = queue.removeFirst()
-            guard visited.insert(reference.key).inserted else { continue }
+            let wave = frontier.filter { visited.insert($0.key).inserted }
             guard visited.count <= 400 else { throw LockInError("This import exceeds 400 PRs. Import a smaller tree.") }
-            let pr: PR
-            do { pr = try await get(PR.self, .pullRequest(reference)) }
-            catch {
-                if error is CancellationError { throw error }
-                throw LockInError("Couldn't read \(reference.key). Check GitHub sign-in and repository access. The saved graph is unchanged.")
+            let fetched = try await wave.concurrentMap(limit: Self.concurrency) { try await fetch($0, associated: associated) }
+
+            let missing = fetched.filter { $0.pr.stack == nil }.map { $0.reference.repository }
+                .uniqued { $0.lowercased() }.filter { defaultBranches[$0.lowercased()] == nil }
+            let branches = try await missing.concurrentMap(limit: Self.concurrency) {
+                try await get(RepositoryDetails.self, .repository($0)).default_branch
             }
-            guard var node = pr.node else { throw LockInError("GitHub returned an invalid pull request URL.") }
-            node.context = !associated.contains(node.id)
-            if !node.resolved && pr.state != "closed", let readinessRequest {
-                do {
-                    let data = try await readinessRequest(reference)
-                    node.readiness = try GitHubReadinessResponse.decode(data, expectedHeadOID: pr.head.sha)
-                } catch {
-                    try Task.checkCancellation()
-                    result.snapshot.warnings.append("Checks/reviews unavailable for \(reference.key): \(error.localizedDescription)")
+            for (repository, branch) in zip(missing, branches) { defaultBranches[repository.lowercased()] = branch }
+
+            // Each stack is read once, by the first of its PRs to be found.
+            let reads: [UpstreamRead] = fetched.map {
+                if let membership = $0.pr.stack {
+                    return stacks.insert("\($0.reference.repository.lowercased())#\(membership.number)").inserted
+                        ? .stack(membership, repository: $0.reference.repository) : .none
+                }
+                return .branch(defaultBranch: defaultBranches[$0.reference.repository.lowercased()]!)
+            }
+            let upstreams = try await Array(zip(fetched, reads)).concurrentMap(limit: Self.concurrency) { item, read in
+                switch read {
+                case .none: return Upstream()
+                case .stack(let membership, let repository): return try await stackUpstream(membership, repository: repository)
+                case .branch(let defaultBranch): return try await branchUpstream(item.pr, item.reference, node: item.node, defaultBranch: defaultBranch)
                 }
             }
-            nodes[node.id] = node
-            let upstream = if let membership = pr.stack {
-                try await stackUpstream(membership, repository: reference.repository, seen: &stacks)
-            } else {
-                try await branchUpstream(pr, reference, node: node, defaultBranches: &defaultBranches)
+
+            frontier = []
+            for (item, upstream) in zip(fetched, upstreams) {
+                nodes[item.node.id] = item.node
+                if let warning = item.warning { result.snapshot.warnings.append(warning) }
+                frontier += upstream.references
+                edges += upstream.edges
+                if let warning = upstream.warning { result.snapshot.warnings.append(warning) }
             }
-            queue += upstream.references
-            edges += upstream.edges
-            if let warning = upstream.warning { result.snapshot.warnings.append(warning) }
         }
         result.nodes = nodes.values.sorted { $0.id < $1.id }
         result.snapshot.nodeIDs = nodes.keys.sorted()

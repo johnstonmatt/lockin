@@ -165,6 +165,23 @@ final class WorkImportClientTests: XCTestCase {
         XCTAssertFalse(refreshed.snapshot.warnings.isEmpty)
     }
 
+    func testPRsInOneStackFoundTogetherReadTheStackOnce() async throws {
+        let fixture = GitHubFixture()
+        let client = GitHubGraphClient { route in try await fixture.request(route) }
+        var seed = seed()
+        seed.nodes.append(WorkNode(id: "github:acme/app#11", kind: .pullRequest, title: "PR", url: "https://github.com/acme/app/pull/11"))
+        let result = try await client.enrich(seed)
+        XCTAssertEqual(result.snapshot.edges.filter { $0.source == .stack }.count, 1)
+        let calls = await fixture.calls
+        XCTAssertEqual(calls.filter { $0.contains("/stacks/") }.count, 1)
+        XCTAssertEqual(calls.filter { $0 == "repos/acme/app/pulls/11" }.count, 1)
+    }
+    func testChecksCursorFollowsOnlyPagesThatHaveMore() throws {
+        XCTAssertEqual(GitHubReadinessResponse.nextCursor(after: try readinessResponse(more: true)), "next")
+        XCTAssertNil(GitHubReadinessResponse.nextCursor(after: try readinessResponse()))
+        XCTAssertNil(GitHubReadinessResponse.nextCursor(after: Data("not json".utf8)))
+    }
+
     func testInvalidURLsAreRejected() {
         XCTAssertNil(LinearGraphClient.issueIdentifier(from: "https://linear.app.evil.test/a/issue/A-1"))
         XCTAssertNil(PullRequestReference(url: "https://github.com.evil.test/a/b/pull/1"))
