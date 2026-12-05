@@ -28,16 +28,18 @@ Built with SwiftUI. Requires an Apple silicon Mac with macOS 14 or later.
 
 ## Get started
 
-Download the app from [GitHub Releases](https://github.com/johnstonmatt/lockin/releases), unzip it, and move **Lock In.app** into `/Applications`.
+Install Lock In in one of two ways.
 
-To build and install from source, use a Swift 6 toolchain (included with a compatible Xcode installation):
+**Download a release.** Get the latest from [GitHub Releases](https://github.com/johnstonmatt/lockin/releases), unzip it, and move **Lock In.app** into `/Applications`. To add the `lockin` command, choose **Settings → Command line → Install CLI**.
+
+**Or build from source.** This needs a Swift 6 toolchain, which comes with Xcode 16 or later. From a clone of this repository:
 
 ```sh
 ./install-app
 open "/Applications/Lock In.app"
 ```
 
-The installer also links `lockin` into `~/.local/bin`; add that directory to your `PATH`. Updates refresh the link, but never replace a `~/.local/bin/lockin` that isn't one. For a downloaded app, use **Settings → Command line → Install CLI**.
+The installer also links `lockin` into `~/.local/bin`, so add that directory to your `PATH`. Updates refresh the link, but never replace a `~/.local/bin/lockin` that isn't one.
 
 For your first session:
 
