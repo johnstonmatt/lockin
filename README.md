@@ -1,8 +1,30 @@
 # Lock In
 
-A native macOS app for planning focused work, blocking distractions, and keeping a record of your day. Set a work target, choose your tasks, and earn break time as you go. Bring in Linear issues and GitHub pull requests to see the dependencies behind your work.
+Lock In is a macOS app for putting in a set number of hours of focused work, and having an honest record that you did.
 
-Built with SwiftUI. Requires an Apple silicon Mac with macOS 14 or later. Sessions and settings stay in local JSON files; no Lock In account, server, or analytics. Linear and GitHub connections are optional.
+You pick a target (say, 6 hours of work) and the tasks you mean to finish. Lock In blocks the websites and apps you chose until the target is reached. Breaks are earned as you work, at 5 minutes per hour, and don't count toward the target. Pauses stop the clock but ask for a written reason, so the timeline you review at the end of the day explains itself.
+
+If your work lives in Linear issues and stacks of GitHub pull requests, Lock In can import them and lay out what has to happen in what order, with each PR's checks and review status, so you can see what's actually blocking you.
+
+Everything stays on your Mac, in plain JSON files. There's no Lock In account, server, or analytics, and it never watches your keyboard or idle time. Linear and GitHub connections are optional and read-only.
+
+![Focus: the work timer, earned break balance, and session controls](docs/images/focus.png)
+
+**Work** shows the session's issues and PRs as a dependency graph, or as a nested list with each PR's status.
+
+![Work graph: a Linear issue split into sub-issues, each with a stack of PRs and the order they merge in](docs/images/work-graph.png)
+
+![Work list: the same issues and PRs nested by parent, with Ready, Failing, Pending, and Draft statuses](docs/images/work-list.png)
+
+**History** charts hours worked against what you planned, and replays how any day unfolded.
+
+![History: a week of worked, overtime, and planned hours, with one day's timeline of work, breaks, and pauses](docs/images/history.png)
+
+**Distractions** holds the sites and apps to block. During a session the list can only get stricter.
+
+![Distractions: a block list of websites, including a path rule for youtube.com/shorts](docs/images/distractions.png)
+
+Built with SwiftUI. Requires an Apple silicon Mac with macOS 14 or later.
 
 ## Get started
 
