@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.9.0](https://github.com/johnstonmatt/lockin/compare/v1.8.0...v1.9.0) (2026-12-10)
+
+
+### Features
+
+* **history:** replay your last session instead of a calendar day ([0797d34](https://github.com/johnstonmatt/lockin/commit/0797d3456cf6b5395385288528ee2b96ac6c738b))
+
+
+### Bug Fixes
+
+* **backfill:** extend a finished session for work done after stopping it ([659ac12](https://github.com/johnstonmatt/lockin/commit/659ac12b0c223f49175f1123c315b6a81c435f18))
+
 ## [1.8.0](https://github.com/johnstonmatt/lockin/compare/v1.7.0...v1.8.0) (2026-12-10)
 
 
