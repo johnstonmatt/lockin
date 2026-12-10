@@ -80,6 +80,11 @@ final class WorkStatsTests: XCTestCase {
         XCTAssertEqual(stats.target(in: stats.day(containing: at(9))), 1800 + 2 * 3600 + 3 * 3600)
     }
 
+    func testWeeksRunMondayToSundayWhateverTheLocale() {
+        XCTAssertEqual(WorkStats(sessions: [], now: wednesday).calendar.firstWeekday, 2)
+        XCTAssertEqual(WorkStats(sessions: [], now: wednesday).orderedWeekdays.last, 1)
+    }
+
     func testRhythmSplitsWorkAtHourBoundaries() {
         let stats = WorkStats(sessions: [log([(.work, 9.5, 11.25), (.pause, 11.25, 12)])], now: at(13), calendar: calendar)
         let cells = Dictionary(uniqueKeysWithValues: stats.rhythm(in: stats.range(.week)).map { ($0.id, $0.seconds) })
