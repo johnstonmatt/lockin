@@ -121,3 +121,53 @@ final class WorkStatsTests: XCTestCase {
         XCTAssertEqual(stats.events(in: DateInterval(start: start, duration: 3600)).map(\.text), ["Early"])
     }
 }
+
+final class WorkWeekTests: XCTestCase {
+    let monday = Date(timeIntervalSince1970: 1_793_059_200) // 2026-10-27 00:00 UTC
+    func at(_ hours: Double) -> Date { monday.addingTimeInterval(hours * 3600) }
+    func session(_ start: Double, _ end: Double?, kind: WorkPhase = .work) -> WorkLog {
+        var log = WorkLog(todos: [], targetSeconds: 8 * 3600, now: at(start))
+        log.intervals = [WorkInterval(kind: kind, start: at(start), end: end.map(at))]
+        return log
+    }
+
+    func testWorkCountsBetweenTheWeeksStartAndEndWhicheverSessionItIsIn() {
+        var week = WorkWeek(targetSeconds: 40 * 3600, now: at(10))
+        let sessions = [session(8, 12), session(13, 14, kind: .overtime), session(20, 30), session(1, 2, kind: .pause)]
+        XCTAssertEqual(week.worked(in: sessions, at: at(25)), (2 + 1 + 5) * 3600)
+        week.endedAt = at(22)
+        XCTAssertEqual(week.worked(in: sessions, at: at(40)), (2 + 1 + 2) * 3600)
+    }
+
+    func testEachDayOffTakesAFifthOfTheTarget() throws {
+        var week = WorkWeek(targetSeconds: 40 * 3600, now: at(0))
+        try week.takeDayOff(5, reason: "Long weekend")
+        try week.takeDayOff(2, reason: " Holiday ")
+        XCTAssertEqual(week.effectiveTarget, 24 * 3600)
+        XCTAssertEqual(week.daysOff.map(\.day), [2, 5])
+        XCTAssertEqual(week.daysOff[0].reason, "Holiday")
+        XCTAssertThrowsError(try week.takeDayOff(2, reason: "Again"))
+        XCTAssertThrowsError(try week.takeDayOff(6, reason: "Saturday"))
+        XCTAssertThrowsError(try week.takeDayOff(3, reason: " "))
+        try week.cancelDayOff(5)
+        XCTAssertEqual(week.effectiveTarget, 32 * 3600)
+        XCTAssertThrowsError(try week.cancelDayOff(5))
+        XCTAssertEqual(WorkWeek.weekdayName(of: 2), Calendar(identifier: .gregorian).shortWeekdaySymbols[2])
+    }
+
+    func testEndingBeforeTheTargetNeedsAReason() throws {
+        var week = WorkWeek(targetSeconds: 2 * 3600, now: at(0))
+        let sessions = [session(1, 2)]
+        XCTAssertThrowsError(try week.end(at: at(3), reason: nil, sessions: sessions))
+        XCTAssertThrowsError(try week.end(at: at(3), reason: "  ", sessions: sessions))
+        try week.end(at: at(3), reason: "Sick", sessions: sessions)
+        XCTAssertEqual(week.endReason, "Sick")
+        XCTAssertThrowsError(try week.end(at: at(4), reason: "Again", sessions: sessions))
+        XCTAssertThrowsError(try week.takeDayOff(1, reason: "Too late"))
+
+        var reached = WorkWeek(targetSeconds: 3600, now: at(0))
+        try reached.end(at: at(3), reason: nil, sessions: sessions)
+        XCTAssertNil(reached.endReason)
+        XCTAssertEqual(reached.endedAt, at(3))
+    }
+}

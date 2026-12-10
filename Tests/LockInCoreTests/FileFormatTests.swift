@@ -50,8 +50,17 @@ final class FileFormatTests: XCTestCase {
         return state
     }
 
+    func endedWeek() -> WorkWeek {
+        var week = WorkWeek(targetSeconds: 40 * 3600, now: start)
+        XCTAssertNoThrow(try week.takeDayOff(2, reason: "Holiday"))
+        XCTAssertNoThrow(try week.end(at: start.addingTimeInterval(3600), reason: "Sick", sessions: []))
+        return week
+    }
+
     func journal() -> JournalState {
         var journal = JournalState()
+        journal.weeks = [endedWeek(), WorkWeek(targetSeconds: 32 * 3600, now: start.addingTimeInterval(86_400))]
+        journal.weekTargetHours = 36
         let finished = finishedSession(), open = openSession()
         journal.sessions = [finished, open]
         var planned = Todo(title: "Next"); planned.workNodeID = "linear:issue-id"; planned.link = "https://github.com/acme/app/pull/3"
@@ -76,6 +85,9 @@ final class FileFormatTests: XCTestCase {
         // A fresh session: no end, no events, no optional task fields.
         let fresh = try FileFormat.encoder.encode(SessionFile(WorkLog(todos: [], targetSeconds: 60, now: start), checkpoint: nil))
         XCTAssertEqual(try validator.errors(fresh, against: "session-v1.schema.json"), [])
+        for week in journal.weeks {
+            XCTAssertEqual(try validator.errors(FileFormat.encoder.encode(WeekFile(week)), against: "week-v1.schema.json"), [], "\(week.id)")
+        }
         for (preferences, journal) in [(preferences(), journal), (SavedState(), JournalState())] {
             let data = try FileFormat.encoder.encode(SettingsFile(preferences: preferences, journal: journal))
             XCTAssertEqual(try validator.errors(data, against: "settings-v1.schema.json"), [])
@@ -112,13 +124,27 @@ final class FileFormatTests: XCTestCase {
         }
     }
 
+    func testWeeksRoundTripExactly() throws {
+        for week in journal().weeks {
+            let data = try FileFormat.encoder.encode(WeekFile(week))
+            XCTAssertEqual(try FileFormat.decode(WeekFile.self, from: data, supported: FileFormat.weekVersion).week, week)
+        }
+    }
+
+    func testSettingsWithoutAWeekTargetStartWeeksAtFortyHours() throws {
+        var settings = try JSONSerialization.jsonObject(with: FileFormat.encoder.encode(SettingsFile(preferences: preferences(), journal: journal()))) as! [String: Any]
+        XCTAssertEqual(settings.removeValue(forKey: "week_target_hours") as? Double, 36)
+        let file = try FileFormat.decode(SettingsFile.self, from: JSONSerialization.data(withJSONObject: settings), supported: FileFormat.settingsVersion)
+        XCTAssertEqual(file.journal.weekTargetHours, 40)
+    }
+
     func testSettingsRoundTripExactly() throws {
         let preferences = preferences()
         var journal = journal()
         let data = try FileFormat.encoder.encode(SettingsFile(preferences: preferences, journal: journal))
         let file = try FileFormat.decode(SettingsFile.self, from: data, supported: FileFormat.settingsVersion)
         XCTAssertEqual(file.preferences, preferences)
-        journal.sessions = []
+        journal.sessions = []; journal.weeks = []
         XCTAssertEqual(file.journal, journal)
     }
 
@@ -269,6 +295,24 @@ final class FileFormatTests: XCTestCase {
         journal.sessions.removeFirst()
         try writer.write(preferences: SavedState(), journal: journal, checkpoint: start)
         XCTAssertFalse(FileManager.default.fileExists(atPath: finished.path))
+    }
+
+    func testWeeksAreSavedInTheirOwnFilesAndLoadBack() throws {
+        var journal = journal()
+        let writer = StorageWriter(directory: directory, timeZone: utc)
+        try writer.write(preferences: SavedState(), journal: journal, checkpoint: start)
+        let ended = try XCTUnwrap(writer.file(for: journal.weeks[0].id))
+        XCTAssertEqual(ended.deletingLastPathComponent().lastPathComponent, "weeks")
+        XCTAssertEqual(ended.lastPathComponent, "2023-11-14T22-13.json", "named like the session that started the same minute")
+        XCTAssertEqual(try Storage.load(from: directory).journal.weeks, journal.weeks)
+
+        try "edited elsewhere".write(to: ended, atomically: true, encoding: .utf8)
+        try journal.weeks[1].takeDayOff(5, reason: "Long weekend")
+        try writer.write(preferences: SavedState(), journal: journal, checkpoint: start)
+        XCTAssertEqual(try String(contentsOf: ended, encoding: .utf8), "edited elsewhere", "an unchanged week is skipped")
+        let contents = try Storage.load(from: directory)
+        XCTAssertEqual(contents.journal.weeks, [journal.weeks[1]])
+        XCTAssertEqual(contents.skipped.count, 1, "the unreadable week is reported")
     }
 
     func testRenamedSessionFilesAreWrittenInPlace() throws {

@@ -9,6 +9,7 @@ public enum FileFormat {
     public static let sessionVersion = 1
     public static let settingsVersion = 1
     public static let workGraphVersion = 1
+    public static let weekVersion = 1
 
     public static let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
@@ -203,6 +204,43 @@ public struct EventRecord: Codable, Equatable {
     }
 }
 
+// MARK: - Week files: ~/.lockin/weeks/<local start time>.json
+
+/// One week, as described by `Schemas/week-v1.schema.json`.
+public struct WeekFile: Codable, Equatable {
+    public static let schemaURL = FileFormat.schemaBase + "week-v1.schema.json"
+    public var schema: String? = WeekFile.schemaURL
+    public var schemaVersion = FileFormat.weekVersion
+    public var id: UUID
+    public var startedAt: Date
+    public var endedAt: Date?
+    public var targetSeconds: Double
+    public var daysOff: [DayOffRecord]
+    public var endReason: String?
+
+    enum CodingKeys: String, CodingKey {
+        case schema = "$schema", schemaVersion = "schema_version", id, startedAt = "started_at", endedAt = "ended_at"
+        case targetSeconds = "target_seconds", daysOff = "days_off", endReason = "end_reason"
+    }
+
+    public init(_ week: WorkWeek) {
+        id = week.id; startedAt = week.startedAt; endedAt = week.endedAt; targetSeconds = week.targetSeconds
+        daysOff = week.daysOff.map { DayOffRecord(day: $0.day, reason: $0.reason) }; endReason = week.endReason
+    }
+
+    public var week: WorkWeek {
+        var week = WorkWeek(targetSeconds: targetSeconds, now: startedAt)
+        week.id = id; week.endedAt = endedAt; week.endReason = endReason
+        week.daysOff = daysOff.map { DayOff(day: $0.day, reason: $0.reason) }
+        return week
+    }
+}
+
+public struct DayOffRecord: Codable, Equatable {
+    public var day: Int
+    public var reason: String
+}
+
 // MARK: - Settings: ~/.lockin/settings.json
 
 /// Everything that isn't a session, as described by `Schemas/settings-v1.schema.json`:
@@ -222,11 +260,14 @@ public struct SettingsFile: Codable, Equatable {
     public var resumeAfterUpdateIntervalId: UUID?
     /// What the last `lockin backfill` changed, so `lockin backfill --undo` can put it back.
     public var lastBackfill: LastBackfillRecord?
+    /// The target the next week starts with. Absent in settings written before weeks; those start at 40 hours.
+    public var weekTargetHours: Double?
 
     enum CodingKeys: String, CodingKey {
         case schema = "$schema", schemaVersion = "schema_version", profiles, selectedProfileId = "selected_profile_id"
         case activeSession = "active_session", plan, pendingReviewSessionId = "pending_review_session_id"
         case resumeAfterUpdateIntervalId = "resume_after_update_interval_id", lastBackfill = "last_backfill"
+        case weekTargetHours = "week_target_hours"
     }
 
     public init(preferences: SavedState, journal: JournalState) {
@@ -237,6 +278,7 @@ public struct SettingsFile: Codable, Equatable {
         pendingReviewSessionId = journal.pendingReviewID
         resumeAfterUpdateIntervalId = journal.resumeAfterUpdateID
         lastBackfill = journal.lastBackfill.map(LastBackfillRecord.init)
+        weekTargetHours = journal.weekTargetHours
     }
 
     public var preferences: SavedState {
@@ -247,7 +289,7 @@ public struct SettingsFile: Codable, Equatable {
         return state
     }
 
-    /// The journal without its sessions, which live in their own files.
+    /// The journal without its sessions and weeks, which live in their own files.
     public var journal: JournalState {
         var journal = JournalState()
         journal.hours = plan.targetHours
@@ -255,6 +297,7 @@ public struct SettingsFile: Codable, Equatable {
         journal.pendingReviewID = pendingReviewSessionId
         journal.resumeAfterUpdateID = resumeAfterUpdateIntervalId
         journal.lastBackfill = lastBackfill?.record
+        journal.weekTargetHours = weekTargetHours ?? WorkWeek.defaultTargetHours
         return journal
     }
 }
