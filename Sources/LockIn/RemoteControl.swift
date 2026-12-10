@@ -94,6 +94,7 @@ extension Store {
             var message = "Backfilled \(WorkStats.format(result.addedSeconds)): \(Self.moment(start)) → \(Self.moment(min(end, now)))"
             if result.createdSession { message += ", as a new session." }
             else if result.movedStart { message += ". The session now starts \(Self.moment(result.sessionStartedAt))." }
+            else if result.movedEnd { message += ". The session that started \(Self.moment(result.sessionStartedAt)) now ends \(Self.moment(min(end, now)))." }
             else { message += ", in the session that started \(Self.moment(result.sessionStartedAt))." }
             if result.alreadyRecordedSeconds >= 60 { message += " \(WorkStats.format(result.alreadyRecordedSeconds)) of it was already recorded." }
             return message + " Undo with: lockin backfill --undo"
@@ -138,7 +139,6 @@ extension Store {
         case .empty: return "The range ends before it starts."
         case .inFuture: return "That range ends in the future."
         case .nothingToAdd: return "That time is already recorded as work or break."
-        case .afterEnd(let end): return "The session ended \(moment(end)). Backfill up to then; time after it needs a separate range."
         case .spansSessions(let ends, let starts):
             return "That range covers the end of one session (\(moment(ends))) and the start of the next (\(moment(starts))). Backfill each part separately."
         }

@@ -77,9 +77,6 @@ final class BackfillTests: XCTestCase {
         var finished = WorkLog(todos: [], targetSeconds: 3600, now: at(-300))
         finished.finish(at: at(-200), natural: false)
         journal.sessions.insert(finished, at: 0)
-        XCTAssertThrowsError(try journal.backfill(from: at(-250), to: at(-150), now: at(130))) {
-            XCTAssertEqual($0 as? BackfillError, .afterEnd(sessionEnd: at(-200)))
-        }
         XCTAssertThrowsError(try journal.backfill(from: at(-250), to: at(30), now: at(130))) {
             XCTAssertEqual($0 as? BackfillError, .spansSessions(firstEnds: at(-200), nextStarts: at(0)))
         }
@@ -162,6 +159,37 @@ final class BackfillTests: XCTestCase {
         XCTAssertEqual(journal.sessions[0].endedAt, at(120), "the session still ends where it did")
         XCTAssertEqual(journal.sessions[0].intervals.map(\.kind), [.work, .work, .work])
         XCTAssertEqual(journal.sessions[0].worked(at: at(200)), 120 * 60)
+    }
+
+    func testWorkAfterStoppingMovesTheEndLater() throws {
+        var log = WorkLog(todos: [], targetSeconds: 3600, now: at(0))
+        log.finish(at: at(60), natural: true)
+        var journal = JournalState(); journal.sessions = [log]
+        // Starting where the session ended, give or take the minute a typed range rounds to.
+        let result = try journal.backfill(from: at(61), to: at(100), now: at(200))
+        XCTAssertTrue(result.movedEnd)
+        XCTAssertFalse(result.createdSession)
+        XCTAssertEqual(result.addedSeconds, 40 * 60)
+        XCTAssertEqual(journal.sessions.count, 1)
+        XCTAssertEqual(journal.sessions[0].endedAt, at(100))
+        XCTAssertEqual(journal.sessions[0].intervals.map(\.kind), [.work, .overtime])
+        XCTAssertEqual(journal.sessions[0].intervals.last?.start, at(60), "the minute between is work too")
+        XCTAssertTrue(journal.undoBackfill(now: at(200)))
+        XCTAssertEqual(journal.sessions[0].endedAt, at(60))
+        XCTAssertEqual(journal.sessions[0].intervals.map(\.kind), [.work])
+
+        // A range overlapping the end fills it and carries on.
+        var paused = WorkLog(todos: [], targetSeconds: 7200, now: at(0))
+        _ = paused.pause(reason: "Lunch", at: at(30))
+        paused.finish(at: at(60), natural: false)
+        journal.sessions = [paused]
+        _ = try journal.backfill(from: at(45), to: at(90), now: at(200))
+        XCTAssertEqual(journal.sessions[0].intervals.map(\.kind), [.work, .pause, .work, .work])
+        XCTAssertEqual(journal.sessions[0].endedAt, at(90))
+
+        // Later than a minute after the end, it's separate work: a session of its own.
+        journal.sessions = [log]
+        XCTAssertTrue(try journal.backfill(from: at(62), to: at(100), now: at(200)).createdSession)
     }
 
     func testUndoAfterTheSessionWasRemovedDoesNothing() throws {

@@ -275,16 +275,33 @@ final class RemoteCommandTests: StoreTestCase {
         earlier.endedAt = now.addingTimeInterval(-4 * 3600)
         earlier.reviewed = true
         try store.commitJournal { $0.sessions = [earlier] }
-        let afterEnd = await store.perform(.backfill(start: now.addingTimeInterval(-4.5 * 3600), end: now.addingTimeInterval(-3.5 * 3600)))
-        XCTAssertFalse(afterEnd.ok)
-        XCTAssertEqual(afterEnd.message, Store.explain(.afterEnd(sessionEnd: now.addingTimeInterval(-4 * 3600))))
-
         try store.start()
         clock.advance(by: 600)
         let spans = await store.perform(.backfill(start: now.addingTimeInterval(-4.5 * 3600), end: now.addingTimeInterval(300)))
         XCTAssertFalse(spans.ok)
         XCTAssertEqual(spans.message, Store.explain(.spansSessions(firstEnds: now.addingTimeInterval(-4 * 3600), nextStarts: now)))
         XCTAssertNil(store.journal.lastBackfill, "refusals change nothing")
+    }
+
+    @MainActor func testBackfillAfterStoppingExtendsTheSession() async throws {
+        let store = startedStore(hours: 1)
+        let id = try XCTUnwrap(store.workLog?.id)
+        advance(store, by: 3600)
+        try store.finishSession()
+        store.completeReview()
+        let ended = clock.now
+        clock.advance(by: 2 * 3600)
+        let reply = await store.perform(.backfill(start: ended.addingTimeInterval(30), end: ended.addingTimeInterval(90 * 60)))
+        XCTAssertTrue(reply.ok, reply.message)
+        XCTAssertTrue(reply.message.contains("now ends"), reply.message)
+        XCTAssertEqual(store.journal.sessions.count, 1, "no new session")
+        let log = try XCTUnwrap(makeStore().journal.sessions.first { $0.id == id })
+        XCTAssertEqual(log.endedAt, ended.addingTimeInterval(90 * 60))
+        XCTAssertEqual(log.seconds(.overtime, at: clock.now), 90 * 60, "past the target, the added time is overtime")
+        let undo = await store.perform(.undoBackfill)
+        XCTAssertTrue(undo.ok, undo.message)
+        XCTAssertEqual(store.journal.sessions.first?.endedAt, ended)
+        XCTAssertEqual(store.journal.sessions.first?.worked(at: clock.now), 3600)
     }
 
     @MainActor func testPlanEditsWaitForThePendingReview() async throws {

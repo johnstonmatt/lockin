@@ -157,7 +157,7 @@ Exit codes are `0` for success, `1` for a refusal or failure, and `2` for invali
 
 ### Record missed work
 
-Backfill time worked before starting Lock In or while it was paused:
+Backfill time worked before starting Lock In, while it was paused, or after you stopped it:
 
 ```sh
 lockin backfill 9:00-10:30
@@ -168,7 +168,7 @@ lockin backfill --undo
 
 An end time earlier than the start crosses midnight. Undated ranges resolve to their most recent occurrence entirely in the past; the reply confirms the dates and times used.
 
-Within a session, backfill turns pauses into work and preserves existing work and breaks. It can extend a session’s start earlier. A range outside all sessions creates an already-reviewed session; one spanning multiple sessions is refused. Backfilled intervals appear lighter on the timeline, and work beyond the target counts as overtime. Undo removes the last backfill while preserving subsequent activity.
+Within a session, backfill turns pauses into work and preserves existing work and breaks. It can move a session’s start earlier, and a finished session’s end later when the range runs past it or starts within a minute of it, so work you kept doing after finishing stays in that session. Any other range outside all sessions creates an already-reviewed session; one spanning multiple sessions is refused. Backfilled intervals appear lighter on the timeline, and work beyond the target counts as overtime. Undo removes the last backfill while preserving subsequent activity.
 
 ### Automate a session
 

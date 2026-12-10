@@ -46,6 +46,7 @@
         "session_id": { "$ref": "session-v1.schema.json#/$defs/uuid" },
         "created_session": { "type": "boolean", "description": "The backfill created the session, so undoing it removes the session." },
         "previous_started_at": { "$ref": "session-v1.schema.json#/$defs/timestamp" },
+        "previous_ended_at": { "$ref": "session-v1.schema.json#/$defs/timestamp", "description": "Present when the backfill moved a finished session's end." },
         "previous_intervals": { "type": "array", "items": { "$ref": "session-v1.schema.json#/$defs/interval" } },
         "at": { "$ref": "session-v1.schema.json#/$defs/timestamp" }
       }

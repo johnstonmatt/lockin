@@ -69,7 +69,7 @@ final class FileFormatTests: XCTestCase {
         journal.pendingReviewID = finished.id
         journal.resumeAfterUpdateID = open.intervals[0].id
         journal.lastBackfill = BackfillRecord(sessionID: finished.id, createdSession: false, previousStartedAt: start,
-                                              previousIntervals: finished.intervals, at: start.addingTimeInterval(5000))
+                                              previousEndedAt: start.addingTimeInterval(3000), previousIntervals: finished.intervals, at: start.addingTimeInterval(5000))
         return journal
     }
 
