@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.8.0](https://github.com/johnstonmatt/lockin/compare/v1.7.0...v1.8.0) (2026-12-10)
+
+
+### Features
+
+* **cli:** show and manage the week from lockin ([c91b423](https://github.com/johnstonmatt/lockin/commit/c91b4239fed128272113e1b16723dfc15fe6efb8))
+* **history:** run weeks from Monday to Sunday ([f6905ed](https://github.com/johnstonmatt/lockin/commit/f6905eddd118e9f04914493fee742068208e9e5a))
+* **history:** show the week's target and days off ([655421b](https://github.com/johnstonmatt/lockin/commit/655421b993aa7ccf03e5ac79227786f88ab90fca))
+* **week:** save weeks with a weekly target and days off ([8baeb37](https://github.com/johnstonmatt/lockin/commit/8baeb372966e23e10235c325927068983fff22c7))
+* **week:** start, end and take days off from Focus ([9490c8d](https://github.com/johnstonmatt/lockin/commit/9490c8db4a56b3e74de0d5ad3b6f0f01b22e6fcc))
+
+
+### Bug Fixes
+
+* **history:** chart each session against its own target ([c1f6133](https://github.com/johnstonmatt/lockin/commit/c1f61339b52255c5c3d50134c2f2802c6d23187a))
+
+
+### Documentation
+
+* describe weeks, days off and the week commands ([24b089a](https://github.com/johnstonmatt/lockin/commit/24b089a7105bdccdf38412c1986cb93a84c8b053))
+
 ## [1.7.0](https://github.com/johnstonmatt/lockin/compare/v1.6.0...v1.7.0) (2026-12-05)
 
 
