@@ -4,6 +4,8 @@ import Foundation
 /// not on a day, so ranges and sessions can run past midnight. The range is recorded as work where nothing else was:
 /// - Inside a session, pauses in the range become work. Work and breaks already there are left as they were.
 /// - A range running into the start of a session moves the session's start earlier (you forgot to start).
+/// - A range running past the end of a finished session, or starting where it ended, moves the session's end later
+///   (you kept working after stopping).
 /// - A range outside every session becomes a new, finished and reviewed session with no tasks.
 /// Added intervals are marked `backfilled`. Work and overtime are relabelled afterwards, since earlier work moves
 /// the point the target was reached.
@@ -12,8 +14,6 @@ public enum BackfillError: Error, Equatable {
     case inFuture
     /// Everything in the range was already recorded as work or break.
     case nothingToAdd
-    /// The range runs past the end of the session it starts in.
-    case afterEnd(sessionEnd: Date)
     /// The range covers parts of two sessions: the first ends, then the next starts.
     case spansSessions(firstEnds: Date, nextStarts: Date)
 }
@@ -26,6 +26,8 @@ public struct BackfillResult: Equatable, Sendable {
     public var createdSession: Bool
     /// The session's start moved earlier.
     public var movedStart: Bool
+    /// The finished session's end moved later.
+    public var movedEnd: Bool
 }
 
 /// The state before the last backfill, for undo.
@@ -33,13 +35,15 @@ public struct BackfillRecord: Equatable, Sendable {
     public var sessionID: UUID
     public var createdSession: Bool
     public var previousStartedAt: Date
+    /// Nil if the session was open, or the backfill didn't move its end.
+    public var previousEndedAt: Date?
     public var previousIntervals: [WorkInterval]
     public var at: Date
 }
 
 extension JournalState {
-    /// A range ending up to this long before a session starts still counts as running into it,
-    /// since ranges are typed to the minute and sessions start to the second.
+    /// A range ending up to this long before a session starts, or starting this long after one ends, still counts
+    /// as running into it, since ranges are typed to the minute and sessions start and end to the second.
     static let startTolerance: TimeInterval = 60
 
     public mutating func backfill(from start: Date, to requestedEnd: Date, now: Date) throws -> BackfillResult {
@@ -54,7 +58,11 @@ extension JournalState {
             let first = sessions[touched[0]], next = sessions[touched[1]]
             throw BackfillError.spansSessions(firstEnds: first.endedAt ?? now, nextStarts: next.startedAt)
         }
-        guard let index = touched.first else { return addSession(from: start, to: end, now: now) }
+        let continued = sessions.lastIndex {
+            guard let ended = $0.endedAt else { return false }
+            return ended <= start && start.timeIntervalSince(ended) <= Self.startTolerance
+        }
+        guard let index = touched.first ?? continued else { return addSession(from: start, to: end, now: now) }
         return try fillPauses(inSession: index, from: start, to: end, now: now)
     }
 
@@ -67,13 +75,12 @@ extension JournalState {
         sessions.insert(log, at: sessions.firstIndex { $0.startedAt > start } ?? sessions.endIndex)
         lastBackfill = BackfillRecord(sessionID: log.id, createdSession: true, previousStartedAt: start, previousIntervals: [], at: now)
         return BackfillResult(addedSeconds: end.timeIntervalSince(start), alreadyRecordedSeconds: 0,
-                              sessionStartedAt: start, createdSession: true, movedStart: false)
+                              sessionStartedAt: start, createdSession: true, movedStart: false, movedEnd: false)
     }
 
-    /// Records the range as work in session `index`: before its start, and in place of its pauses.
+    /// Records the range as work in session `index`: before its start, in place of its pauses, and after its end.
     private mutating func fillPauses(inSession index: Int, from start: Date, to end: Date, now: Date) throws -> BackfillResult {
         var log = sessions[index]
-        if let sessionEnd = log.endedAt, end > sessionEnd { throw BackfillError.afterEnd(sessionEnd: sessionEnd) }
         let previous = log
         var added = 0.0, already = 0.0
         var result: [WorkInterval] = []
@@ -102,14 +109,22 @@ extension JournalState {
                 result.append(after)
             }
         }
+        var movedEnd = false
+        if let sessionEnd = log.endedAt, end > sessionEnd {
+            result.append(WorkInterval(kind: .work, start: sessionEnd, end: end, backfilled: true))
+            added += end.timeIntervalSince(sessionEnd)
+            log.endedAt = end
+            movedEnd = true
+        }
         guard added > 0 else { throw BackfillError.nothingToAdd }
         log.intervals = result
         log.relabelFocus(at: now)
         sessions[index] = log
         lastBackfill = BackfillRecord(sessionID: log.id, createdSession: false, previousStartedAt: previous.startedAt,
+                                      previousEndedAt: movedEnd ? previous.endedAt : nil,
                                       previousIntervals: previous.intervals, at: now)
         return BackfillResult(addedSeconds: added, alreadyRecordedSeconds: already, sessionStartedAt: log.startedAt,
-                              createdSession: false, movedStart: movedStart)
+                              createdSession: false, movedStart: movedStart, movedEnd: movedEnd)
     }
 
     /// Reverses the last backfill, keeping anything recorded since. Returns false if there's nothing to undo.
@@ -126,6 +141,7 @@ extension JournalState {
         }
         log.intervals = restored + later
         log.startedAt = record.previousStartedAt
+        if let ended = record.previousEndedAt { log.endedAt = ended }
         log.relabelFocus(at: now)
         sessions[index] = log
         return true

@@ -357,22 +357,26 @@ public struct LastBackfillRecord: Codable, Equatable {
     /// The backfill created the session, so undoing it removes the session.
     public var createdSession: Bool
     public var previousStartedAt: Date
+    /// Present when the backfill moved a finished session's end.
+    public var previousEndedAt: Date?
     public var previousIntervals: [IntervalRecord]
     public var at: Date
 
     enum CodingKeys: String, CodingKey {
         case sessionId = "session_id", createdSession = "created_session", previousStartedAt = "previous_started_at"
+        case previousEndedAt = "previous_ended_at"
         case previousIntervals = "previous_intervals", at
     }
 
     init(_ record: BackfillRecord) {
         sessionId = record.sessionID; createdSession = record.createdSession
-        previousStartedAt = record.previousStartedAt; previousIntervals = record.previousIntervals.map(IntervalRecord.init)
+        previousStartedAt = record.previousStartedAt; previousEndedAt = record.previousEndedAt; previousIntervals = record.previousIntervals.map(IntervalRecord.init)
         at = record.at
     }
 
     var record: BackfillRecord {
         BackfillRecord(sessionID: sessionId, createdSession: createdSession, previousStartedAt: previousStartedAt,
+                       previousEndedAt: previousEndedAt,
                        previousIntervals: previousIntervals.map(\.interval), at: at)
     }
 }
