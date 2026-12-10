@@ -18,6 +18,8 @@ import LockInCore
     @Published var showPause = false
     @Published var showEndSession = false
     @Published var showReview = false
+    @Published var showDayOff = false
+    @Published var showEndWeek = false
     /// False when saved data couldn't be read: saving over it would lose it, so nothing is saved until it's fixed.
     private var writable = true
     private var lastCheckpoint = Date.distantPast
@@ -124,7 +126,8 @@ import LockInCore
         if log.targetReached(at: now) { return "+" + WorkStats.clock(log.seconds(.overtime, at: now)) }
         return WorkStats.clock(log.remaining(at: now))
     }
-    /// Starts a session from the plan. `hours`, if given, becomes the plan's work target as the session starts.
+    /// Starts a session from the plan, and a week if none is under way. `hours`, if given, becomes the plan's work
+    /// target as the session starts.
     func start(hours: Double? = nil) throws {
         if active { throw NotApplicable("A session is already running.") }
         // The read problem's message is already on screen.
@@ -140,7 +143,11 @@ import LockInCore
         guard todos.allSatisfy(\.validLink) else { throw LockInError("Use full web links (https://…) for tasks.") }
         var log = WorkLog(todos: todos, targetSeconds: hours * 3600, now: clock())
         log.breakMinutesPerHour = profile.breakMinutesPerHour
-        try commitJournal { $0.hours = hours; $0.sessions.append(log) }
+        try commitJournal { journal in
+            journal.hours = hours
+            if journal.openWeekIndex == nil { journal.weeks.append(WorkWeek(targetSeconds: journal.weekTargetHours * 3600, now: log.startedAt)) }
+            journal.sessions.append(log)
+        }
         state.session = FocusSession(profile: profile, locked: lockSession)
         runHook(.start); persist(); tick()
     }

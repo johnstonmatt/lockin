@@ -55,6 +55,7 @@ enum SampleData {
         ]
         for day in week {
             clock.now = calendar.date(byAdding: .day, value: -day.days, to: today)!.addingTimeInterval(9 * 3600)
+            if calendar.component(.weekday, from: clock.now) == 2, store.week != nil { try store.endWeek(reason: "Short week") }
             store.journal.draft = [Todo(title: "Plan the week"), Todo(title: "Review open pull requests")]
             store.journal.hours = day.target
             try store.start()

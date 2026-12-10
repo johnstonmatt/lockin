@@ -67,6 +67,7 @@ struct MenuPanel: View {
             HStack { Label("Lock In", systemImage: "scope").font(.headline); Spacer(); Text(store.active ? "ACTIVE" : "READY").font(.caption).foregroundStyle(.secondary) }
             Text(store.timerText).font(.system(size: 48, weight: .light, design: .rounded)).monospacedDigit()
             Text(WorkPhase.caption(store.workLog?.phase)).foregroundStyle(.secondary)
+            if let week = store.weekProgressText { Text("This week: " + week).font(.caption).foregroundStyle(.secondary).monospacedDigit() }
             SessionButtons()
             Divider()
             HStack {

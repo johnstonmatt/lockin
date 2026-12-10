@@ -36,8 +36,18 @@ struct PlannerView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Text("The timer counts work only. Breaks and justified pauses extend the session. Earned break time belongs to this session and does not carry forward.").font(.caption).foregroundStyle(.secondary)
+            if store.week == nil {
+                HStack {
+                    Text("Hours this week")
+                    TextField("Hours", value: $store.plannedWeekHours, format: .number).multilineTextAlignment(.center).textFieldStyle(.lockIn()).frame(width: 80)
+                    Stepper("", value: $store.plannedWeekHours, in: 1...168, step: 1).labelsHidden()
+                    Spacer()
+                    Text("A day off takes \(WorkStats.format(store.journal.weekTargetHours * 3600 / Double(WorkWeek.workdays)))").font(.caption).foregroundStyle(.secondary)
+                }
+            }
             Toggle("Hardcore Mode", isOn: $store.lockSession).toggleStyle(.checkbox)
-            Button("Start session", systemImage: "play.fill") { store.attempt { try store.start() } }.buttonStyle(.pointer(.borderedProminent)).controlSize(.large)
+            Button(store.week == nil ? "Start week" : "Start session", systemImage: "play.fill") { store.attempt { try store.start() } }.buttonStyle(.pointer(.borderedProminent)).controlSize(.large)
+                .help(store.week == nil ? "Start the week and its first session." : "")
         }
     }
 }
