@@ -88,14 +88,14 @@ struct EndSessionView: View {
 }
 struct DayReviewView: View {
     @EnvironmentObject var store: Store
-    private var day: Date { store.reviewIndex.map { store.journal.sessions[$0].lastActiveAt } ?? store.now }
-    private var stats: WorkStats { WorkStats(sessions: store.journal.sessions, now: store.now) }
+    private var session: WorkLog? { store.reviewIndex.map { store.journal.sessions[$0] } }
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Your day, in focus").font(.largeTitle)
-            Text(day, format: .dateTime.weekday(.wide).month().day()).foregroundStyle(.secondary)
-            let range = stats.day(containing: day)
-            DayTimeline(intervals: stats.intervals(in: range), events: stats.events(in: range), now: store.now)
+            if let session {
+                Text(SessionTimeline.summary(session, now: store.now)).foregroundStyle(.secondary).monospacedDigit()
+                DayTimeline(intervals: session.intervals, events: session.events, now: store.now)
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if store.reviewIndex != nil {

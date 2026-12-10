@@ -9,28 +9,29 @@ struct HistoryView: View {
     @EnvironmentObject var store: Store
     @State private var period: HistoryPeriod = .week
     @State private var offset = 0
-    @State private var pinnedDay: Date?
+    /// The session chosen from the chart, the list or the arrows; otherwise the timeline shows the latest one.
+    @State private var pinnedSession: UUID?
 
     var body: some View {
         let stats = WorkStats(sessions: store.journal.sessions, now: store.now)
         let range = stats.range(period, offset: offset)
         let totals = stats.totals(in: range)
         let buckets = stats.buckets(period, in: range)
-        let day = focusDay(stats: stats, range: range)
+        let session = focusSession(range: range)
         VStack(alignment: .leading, spacing: 24) {
             HStack(spacing: 12) {
                 Picker("Period", selection: $period) {
                     ForEach(HistoryPeriod.allCases) { Text($0.rawValue).tag($0) }
                 }.pickerStyle(.segmented).labelsHidden().frame(width: 220)
                 Spacer()
-                if offset != 0 { Button("Now") { offset = 0; pinnedDay = nil } }
-                Button { offset -= 1; pinnedDay = nil } label: { Image(systemName: "chevron.left") }
+                if offset != 0 { Button("Now") { offset = 0; pinnedSession = nil } }
+                Button { offset -= 1; pinnedSession = nil } label: { Image(systemName: "chevron.left") }
                     .accessibilityLabel("Previous \(period.rawValue.lowercased())")
                 Text(title(range)).font(.headline).monospacedDigit().frame(minWidth: 150)
-                Button { offset += 1; pinnedDay = nil } label: { Image(systemName: "chevron.right") }
+                Button { offset += 1; pinnedSession = nil } label: { Image(systemName: "chevron.right") }
                     .disabled(offset >= 0).accessibilityLabel("Next \(period.rawValue.lowercased())")
             }
-            .onChange(of: period) { _, _ in offset = 0; pinnedDay = nil }
+            .onChange(of: period) { _, _ in offset = 0; pinnedSession = nil }
 
             if store.journal.sessions.isEmpty {
                 Card {
@@ -42,32 +43,39 @@ struct HistoryView: View {
                         week: period == .week ? week(in: range) : nil)
                 Card {
                     Text(period == .year ? "Hours by month" : "Hours by day").font(.headline)
-                    HoursChart(period: period, buckets: buckets) { pinnedDay = $0 }
+                    HoursChart(period: period, buckets: buckets) { pinnedSession = lastSession(startedOn: stats.day(containing: $0))?.id }
                     HStack(spacing: 18) {
                         HistoryLegendKey(label: "Worked") { HistorySwatch(color: WorkPhase.work.color) }
                         HistoryLegendKey(label: "Overtime") { HistorySwatch(color: WorkPhase.overtime.color) }
                         HistoryLegendKey(label: "Planned") { Rectangle().fill(Color.primary).frame(width: 12, height: 2) }
                         Spacer()
-                        if period != .year { Text("Click a day to see how it unfolded").foregroundStyle(.secondary) }
+                        if period != .year { Text("Click a day to see its session unfold").foregroundStyle(.secondary) }
                     }.font(.caption)
                 }
-                if let day {
-                    let dayRange = stats.day(containing: day)
-                    let intervals = stats.intervals(in: dayRange)
+                if let session {
+                    let sessions = store.journal.sessions
+                    let index = sessions.firstIndex { $0.id == session.id } ?? 0
                     Card {
                         HStack(alignment: .firstTextBaseline) {
-                            Text("How \(dayName(day)) unfolded").font(.headline)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(timelineTitle(session)).font(.headline)
+                                Text(SessionTimeline.summary(session, now: store.now)).font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                            }
                             Spacer()
-                            if pinnedDay != nil { Button("Back to today") { pinnedDay = nil }.buttonStyle(.pointer(.link)).font(.caption) }
+                            if pinnedSession != nil { Button("Back to latest") { pinnedSession = nil }.buttonStyle(.pointer(.link)).font(.caption) }
+                            Button { pinnedSession = sessions[index - 1].id } label: { Image(systemName: "chevron.left") }
+                                .disabled(index == 0).accessibilityLabel("Previous session")
+                            Button { pinnedSession = sessions[index + 1].id } label: { Image(systemName: "chevron.right") }
+                                .disabled(index >= sessions.count - 1).accessibilityLabel("Next session")
                         }
-                        DayTimeline(intervals: intervals, events: stats.events(in: dayRange), now: store.now)
+                        DayTimeline(intervals: session.intervals, events: session.events, now: store.now)
                     }
                 }
                 Card {
                     Text("When you work").font(.headline)
                     RhythmChart(stats: stats, cells: stats.rhythm(in: range))
                 }
-                SessionList(sessions: stats.sessions(in: range).reversed(), now: store.now) { pinnedDay = $0 }
+                SessionList(sessions: stats.sessions(in: range).reversed(), now: store.now) { pinnedSession = $0.id }
             }
         }
     }
@@ -78,11 +86,19 @@ struct HistoryView: View {
         return weeks.last { range.contains($0.startedAt) }
             ?? weeks.last { $0.startedAt < range.end && ($0.endedAt ?? store.now) > range.start }
     }
-    /// The pinned day, else today, else the last worked day in the shown period.
-    private func focusDay(stats: WorkStats, range: DateInterval) -> Date? {
-        if let pinnedDay, range.contains(pinnedDay) { return pinnedDay }
-        if range.contains(store.now) { return store.now }
-        return stats.intervals(in: range).last?.start
+    /// The pinned session, else the latest one in the shown period: your last workday, however the calendar fell.
+    private func focusSession(range: DateInterval) -> WorkLog? {
+        let sessions = store.journal.sessions
+        if let pinned = sessions.first(where: { $0.id == pinnedSession }) { return pinned }
+        return sessions.last { $0.startedAt < range.end && ($0.endedAt ?? store.now) > range.start }
+    }
+    private func lastSession(startedOn day: DateInterval) -> WorkLog? {
+        store.journal.sessions.last { day.contains($0.startedAt) }
+    }
+    private func timelineTitle(_ session: WorkLog) -> String {
+        if session.endedAt == nil { return "How this session is unfolding" }
+        if pinnedSession == nil { return "How your last session unfolded" }
+        return "How this session unfolded"
     }
     private func title(_ range: DateInterval) -> String {
         let last = range.end.addingTimeInterval(-1)
@@ -100,12 +116,6 @@ struct HistoryView: View {
         default: return "in this \(noun)"
         }
     }
-    private func dayName(_ day: Date) -> String {
-        let calendar = Calendar.current
-        if calendar.isDateInToday(day) { return "today" }
-        if calendar.isDateInYesterday(day) { return "yesterday" }
-        return day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
-    }
 }
 
 private struct Summary: View {
@@ -113,7 +123,8 @@ private struct Summary: View {
     let range: DateInterval; let totals: PhaseTotals; let nounPhrase: String
     let week: WorkWeek?
     var body: some View {
-        let worked = totals.worked
+        // With a week record, "this week" means that week, which may not start or end at midnight.
+        let worked = week.map { $0.worked(in: stats.sessions, at: stats.now) } ?? totals.worked
         let target = stats.target(in: range)
         let previous = stats.previousWork(period, offset: offset)
         let days = stats.daysWorked(in: range)
@@ -123,9 +134,8 @@ private struct Summary: View {
                     Text("Worked \(nounPhrase)").foregroundStyle(.secondary)
                     Text(WorkStats.format(worked)).font(.system(size: 52, weight: .semibold, design: .rounded))
                     if let week {
-                        let weekWorked = week.worked(in: stats.sessions, at: stats.now)
-                        ProgressTrack(fraction: weekWorked / max(week.effectiveTarget, 1)).frame(width: 260)
-                        Text("\(WorkStats.format(weekWorked)) of the week’s \(WorkStats.format(week.effectiveTarget)) target").font(.callout).foregroundStyle(.secondary)
+                        ProgressTrack(fraction: worked / max(week.effectiveTarget, 1)).frame(width: 260)
+                        Text("\(Int((worked / max(week.effectiveTarget, 1) * 100).rounded()))% of the week’s \(WorkStats.format(week.effectiveTarget)) target").font(.callout).foregroundStyle(.secondary)
                         ForEach(week.daysOff, id: \.day) { off in
                             Label("\(DayOffView.name(off.day)) off: \(off.reason)", systemImage: "sun.max").font(.callout).foregroundStyle(.secondary)
                         }
@@ -191,7 +201,7 @@ private struct ProgressTrack: View {
 private struct SessionList: View {
     let sessions: [WorkLog]
     let now: Date
-    let onSelect: (Date) -> Void
+    let onSelect: (WorkLog) -> Void
     var body: some View {
         Card {
             Text("Sessions").font(.headline)
@@ -210,7 +220,7 @@ private struct SessionList: View {
                         Text("\(WorkStats.format(worked)) of \(WorkStats.format(session.targetSeconds))").monospacedDigit().gridColumnAlignment(.trailing)
                     }
                     .contentShape(Rectangle())
-                    .onTapGesture { onSelect(session.startedAt) }
+                    .onTapGesture { onSelect(session) }
                     .accessibilityElement(children: .combine)
                     .accessibilityValue("\(status(session)). \(WorkStats.format(totals[.break])) break, \(WorkStats.format(totals[.pause])) paused")
                 }
