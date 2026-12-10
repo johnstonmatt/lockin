@@ -2,7 +2,7 @@
 
 Lock In is a macOS app for putting in a set number of hours of focused work and tracking how you spent that time.
 
-You pick a target (say, 8 hours of work) and the tasks you mean to finish. Lock In blocks the websites and apps you chose until the target is reached. Breaks are earned as you work, at 5 minutes per hour, and don't count toward the target. Pauses stop the clock but ask for a written reason, so the timeline you review at the end of the day explains itself.
+You pick a target (say, 8 hours of work) and the tasks you mean to finish. Lock In blocks the websites and apps you chose until the target is reached. Breaks are earned as you work, at 5 minutes per hour, and don't count toward the target. Pauses stop the clock but ask for a written reason, so the timeline you review at the end of the day explains itself. Sessions add up to a weekly target, 40 hours by default, that you can meet in whatever shifts suit you.
 
 If your work lives in Linear issues and stacks of GitHub pull requests, Lock In can import them and lay out what has to happen in what order, with each PR's checks and review status, so you can see what's actually blocking you.
 
@@ -16,7 +16,7 @@ Everything stays on your Mac, in plain JSON files. There's no Lock In account, s
 
 ![Work list: the same issues and PRs nested by parent, with Ready, Failing, Pending, and Draft statuses](docs/images/work-list.png)
 
-**History** charts hours worked against what you planned, and replays how any day unfolded.
+**History** charts each session's hours against its target, measures the week against the week's target, and replays how any day unfolded.
 
 ![History: a week of worked, overtime, and planned hours, with one day's timeline of work, breaks, and pauses](docs/images/history.png)
 
@@ -67,6 +67,18 @@ Add, rename, or relink tasks during work, breaks, or pauses. When the session en
 **Hardcore Mode** locks preferences and prevents quitting, updating, or ending early until the work target is reached. Earned breaks and justified pauses remain available. Preferences can also be protected with a password; that password does not unlock a Hardcore session.
 
 Sleep pauses the session. On wake, work resumes or an unfinished break continues; a pause you started yourself stays paused. Lock In checkpoints the session every ten seconds. After an unexpected exit, time after the last successful checkpoint becomes a pause.
+
+## Weeks
+
+A week is a target of hours to work between starting and ending it, in as many sessions as it takes, whenever they fall. Set the target on **Focus** before the week begins; the button then reads **Start week**, which starts the week and its first session. During a week it reads **Start session**. A session that runs past midnight, or a Monday shift that starts on Tuesday at 1am, counts toward the week the same as any other.
+
+| Action | What happens |
+| --- | --- |
+| Take a day off | Choose a workday by its place in the week, 1 to 5, and give a reason, such as day 2 for a holiday or day 5 for a long weekend. Each day off takes a fifth of the target, so one day off makes a 40-hour week 32 hours. Days are numbered rather than dated, since your Tuesday shift may not start on a Tuesday. |
+| Reach the target | Choose **End week** between sessions. Work in the meantime still counts toward the week. |
+| End early | Choose **End week early…** and give a reason. |
+
+The **This week** card on Focus shows work against the target and what's left, and the menu bar panel shows the same in a line. History's week view runs Monday to Sunday and measures the week against its target.
 
 ## Work, issues, and pull requests
 
@@ -132,11 +144,14 @@ lockin event add "Deployed to staging"
 lockin finish                           # End after reaching the target
 lockin end "Starting a new day"          # End early with a reason
 lockin history -n 14
+lockin week                             # Work this week against its target
+lockin week off 5 "Long weekend"         # Take workday 5 off; lockin week on 5 undoes it
+lockin week end                         # End the week; give a reason before its target
 ```
 
 Both **Add work** and `task add` accept `"title"`, `"link"`, or `"title - link"`. Like **Add work** in the app, `task add` imports Linear issues (including issue IDs) and GitHub PRs with their dependencies, and refreshes saved imports when adding them to a session. It waits for the import result and reports failures. Other links stay local; an optional title names the local task.
 
-`status`, `tasks`, and `history` read `~/.lockin` directly and work while the app is closed. Session changes go through the app, which launches in the background if needed. Sessions can start without tasks. The same session rules apply: starting requires no pending review, breaks must be earned, and pauses and early ends need a reason. Reviews happen in the app.
+`status`, `tasks`, `history`, and `week` read `~/.lockin` directly and work while the app is closed. Session changes go through the app, which launches in the background if needed. Sessions can start without tasks. The same session rules apply: starting requires no pending review, breaks must be earned, and pauses and early ends need a reason. Reviews happen in the app.
 
 Exit codes are `0` for success, `1` for a refusal or failure, and `2` for invalid usage.
 
@@ -180,14 +195,15 @@ Lock In saves JSON files in `~/.lockin`:
 | File | Contents |
 | --- | --- |
 | `sessions/<local-start-time>.json` | One session’s target, tasks, links, work/break/pause/overtime intervals, reasons, and events. Powers History and day reviews. |
-| `settings.json` | Profiles, the next session’s plan, pending review, and launch bookkeeping. |
+| `weeks/<local-start-time>.json` | One week’s target, days off, start and end. Its work is every work and overtime interval between them. |
+| `settings.json` | Profiles, the next session’s plan, the next week’s target, pending review, and launch bookkeeping. |
 | `work-graph.json` | Imported work, source relationships, and snapshots referenced by session tasks. |
 
-Each file includes a `$schema` pointing to its definition in [`Schemas/`](Schemas). Timestamps inside files use UTC ISO 8601 with microseconds. Session filenames use local time to the minute, with a suffix for collisions; sessions are identified by their stored ID, so renaming a file is safe.
+Each file includes a `$schema` pointing to its definition in [`Schemas/`](Schemas). Timestamps inside files use UTC ISO 8601 with microseconds. Session and week filenames use local time to the minute, with a suffix for collisions; both are identified by their stored ID, so renaming a file is safe.
 
-Writes are atomic. Session files are saved before settings, and the open session is checkpointed every ten seconds. Quit Lock In before hand-editing its files so a save does not overwrite your edits.
+Writes are atomic. Session files are saved before week files and settings, and the open session is checkpointed every ten seconds. Quit Lock In before hand-editing its files so a save does not overwrite your edits.
 
-An unreadable session file, or one from a newer format, is skipped with a warning and never overwritten. If settings cannot be read, Lock In stops saving until they are fixed. Connection credentials stay in Keychain or under the GitHub CLI’s management, separate from these files.
+An unreadable session or week file, or one from a newer format, is skipped with a warning and never overwritten. If settings cannot be read, Lock In stops saving until they are fixed. Connection credentials stay in Keychain or under the GitHub CLI’s management, separate from these files.
 
 ## Contributing
 
