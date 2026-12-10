@@ -211,6 +211,10 @@ public struct JournalState: Equatable {
     public var draft: [Todo] = [Todo()]
     public var hours = 2.0
     public var sessions: [WorkLog] = []
+    /// Weeks in the order they started. At most the last is open.
+    public var weeks: [WorkWeek] = []
+    /// The target the next week starts with.
+    public var weekTargetHours = WorkWeek.defaultTargetHours
     public var pendingReviewID: UUID?
     /// The pause interval created by `lockin://update`; the next launch resumes work only if it is still the current interval.
     public var resumeAfterUpdateID: UUID?
@@ -220,6 +224,8 @@ public struct JournalState: Equatable {
     /// The session still running, if any. Only the last unfinished session counts.
     public var openSessionIndex: Int? { sessions.lastIndex { $0.endedAt == nil } }
     public var openSession: WorkLog? { openSessionIndex.map { sessions[$0] } }
+    public var openWeekIndex: Int? { weeks.lastIndex { $0.endedAt == nil } }
+    public var openWeek: WorkWeek? { openWeekIndex.map { weeks[$0] } }
     /// The plan's tasks without the planner's blank row.
     public var plannedTasks: [Todo] { draft.filter(\.hasTitle) }
     /// Replaces the plan. An empty plan keeps one blank row ready for typing in the planner.

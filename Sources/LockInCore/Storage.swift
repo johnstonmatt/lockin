@@ -5,6 +5,7 @@ import Foundation
 /// - `sessions/*.json`: one file per session (`SessionFile`). These are the record of your work.
 ///   A file is named after when its session started, in local time to the minute, e.g. `2026-11-04T09-00.json`.
 ///   The name is for people: sessions are identified by the `id` inside, so a renamed file still loads.
+/// - `weeks/*.json`: one file per week (`WeekFile`), named like session files.
 /// - `work-graph.json`: imported work and its relationships, which session tasks refer to (`WorkGraph`).
 /// The app writes these; the `lockin` CLI only reads them.
 public enum Storage {
@@ -12,6 +13,7 @@ public enum Storage {
 
     public static func settingsFile(in directory: URL) -> URL { directory.appendingPathComponent("settings.json") }
     public static func sessionsDirectory(in directory: URL) -> URL { directory.appendingPathComponent("sessions", isDirectory: true) }
+    public static func weeksDirectory(in directory: URL) -> URL { directory.appendingPathComponent("weeks", isDirectory: true) }
     public static func workGraphFile(in directory: URL) -> URL { directory.appendingPathComponent("work-graph.json") }
 
     /// Reads work-graph.json; nil if there isn't one yet. Like settings, an unreadable file throws rather than being
@@ -42,6 +44,7 @@ public enum Storage {
         public var skipped: [String] = []
         /// Where each session was read from, so changes are written back to the same file.
         public var sessionFiles: [UUID: URL] = [:]
+        public var weekFiles: [UUID: URL] = [:]
         public init() {}
     }
 
@@ -58,12 +61,7 @@ public enum Storage {
             } catch { throw ReadError(file: settings, underlying: error) }
         }
         var seen = Set<UUID>()
-        let folder = sessionsDirectory(in: directory)
-        let files: [URL]
-        do { files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) }
-        catch where isMissingFile(error) { files = [] }
-        catch { throw ReadError(file: folder, underlying: error) }
-        for url in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) where url.pathExtension == "json" {
+        for url in try jsonFiles(in: sessionsDirectory(in: directory)) {
             do {
                 let session = try readSession(at: url)
                 guard seen.insert(session.id).inserted else {
@@ -81,7 +79,30 @@ public enum Storage {
             }
         }
         contents.journal.sessions.sort { $0.startedAt < $1.startedAt }
+        for url in try jsonFiles(in: weeksDirectory(in: directory)) {
+            do {
+                let week = try FileFormat.decode(WeekFile.self, from: Data(contentsOf: url), supported: FileFormat.weekVersion)
+                guard seen.insert(week.id).inserted else {
+                    contents.skipped.append("weeks/\(url.lastPathComponent): another file has the same id.")
+                    continue
+                }
+                contents.journal.weeks.append(week.week)
+                contents.weekFiles[week.id] = url
+            } catch {
+                contents.skipped.append("weeks/\(url.lastPathComponent): \(describe(error))")
+            }
+        }
+        contents.journal.weeks.sort { $0.startedAt < $1.startedAt }
         return contents
+    }
+
+    /// The JSON files in `folder`, by name; none if it doesn't exist yet.
+    private static func jsonFiles(in folder: URL) throws -> [URL] {
+        let files: [URL]
+        do { files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) }
+        catch where isMissingFile(error) { files = [] }
+        catch { throw ReadError(file: folder, underlying: error) }
+        return files.filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
     /// Reads one session file, e.g. to follow the open session without reading the whole history again.

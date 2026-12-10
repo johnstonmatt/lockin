@@ -74,7 +74,7 @@ import LockInCore
         if let contents {
             state = contents.preferences; journal = contents.journal
             if !contents.skipped.isEmpty {
-                message = "Some session files couldn't be read. They're left as they are and don't appear in History:\n" + contents.skipped.joined(separator: "\n")
+                message = "Some session or week files couldn't be read. They're left as they are and don't appear in History:\n" + contents.skipped.joined(separator: "\n")
             }
         }
         loadWorkGraph()
