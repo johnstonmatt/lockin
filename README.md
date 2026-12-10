@@ -16,9 +16,9 @@ Everything stays on your Mac, in plain JSON files. There's no Lock In account, s
 
 ![Work list: the same issues and PRs nested by parent, with Ready, Failing, Pending, and Draft statuses](docs/images/work-list.png)
 
-**History** charts each session's hours against its target, measures the week against the week's target, and replays how any day unfolded.
+**History** charts each session's hours against its target, measures the week against the week's target, and replays how any session unfolded, from start to finish, however late it ran.
 
-![History: a week of worked, overtime, and planned hours, with one day's timeline of work, breaks, and pauses](docs/images/history.png)
+![History: a week of worked, overtime, and planned hours, with one session's timeline of work, breaks, and pauses](docs/images/history.png)
 
 **Distractions** holds the sites and apps to block. During a session the list can only get stricter.
 
@@ -62,7 +62,7 @@ The target measures time spent working. Breaks and pauses do not count toward it
 | Reach the target | Continue into overtime, with blocking and break earnings still active. Choose **Finish session** when done. |
 | End early | Choose **Start new day…** and give a reason, then review the session. |
 
-Add, rename, or relink tasks during work, breaks, or pauses. When the session ends, review your day’s timeline, mark tasks complete, and choose **Next session** for anything you want to carry forward. Task rollover is explicit; break credit stays with the session. Complete the review before starting another session.
+Add, rename, or relink tasks during work, breaks, or pauses. When the session ends, review its timeline, mark tasks complete, and choose **Next session** for anything you want to carry forward. Task rollover is explicit; break credit stays with the session. Complete the review before starting another session.
 
 **Hardcore Mode** locks preferences and prevents quitting, updating, or ending early until the work target is reached. Earned breaks and justified pauses remain available. Preferences can also be protected with a password; that password does not unlock a Hardcore session.
 

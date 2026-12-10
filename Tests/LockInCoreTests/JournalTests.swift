@@ -16,7 +16,6 @@ final class JournalTests: XCTestCase {
         XCTAssertEqual(log.endReason, "Starting a new day")
         XCTAssertNil(log.phase)
         XCTAssertEqual(log.seconds(.work, at: nextMorning), 3600)
-        XCTAssertEqual(log.lastActiveAt, start.addingTimeInterval(3600))
         XCTAssertFalse(log.endEarly(reason: "again", at: nextMorning))
     }
     func testTwoHoursEarnTenMinutes() {

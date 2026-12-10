@@ -182,10 +182,6 @@ public struct WorkLog: Identifiable, Equatable, Sendable {
         endReason = reason.trimmed
         finish(at: now, natural: false); return true
     }
-    /// The last moment of work or break, so an overnight pause doesn't make the review show the wrong day.
-    public var lastActiveAt: Date {
-        intervals.last { $0.kind != .pause }.map { $0.end ?? $0.start } ?? endedAt ?? startedAt
-    }
     /// Ends a spent break and moves work into overtime once the target is reached. Sessions never end on their own.
     /// Exact boundaries avoid charging excess break time or misattributing work after a delayed tick.
     public mutating func advance(at now: Date) {

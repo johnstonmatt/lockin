@@ -2,6 +2,15 @@ import SwiftUI
 import Charts
 import LockInCore
 
+/// What a session's timeline covers, in a line: "Tue 20:38 – Wed 05:49 · 8h of 8h".
+enum SessionTimeline {
+    static func summary(_ session: WorkLog, now: Date) -> String {
+        let style = Date.FormatStyle().weekday(.abbreviated).hour().minute()
+        let span = "\(session.startedAt.formatted(style)) – \(session.endedAt?.formatted(style) ?? "now")"
+        return "\(span) · \(WorkStats.format(session.worked(at: now))) of \(WorkStats.format(session.targetSeconds))"
+    }
+}
+
 struct DayTimeline: View {
     let intervals: [WorkInterval]
     /// Drawn as ticks over the bar, and listed with the pauses below it.
@@ -15,7 +24,7 @@ struct DayTimeline: View {
         let totals = PhaseTotals(intervals, at: now)
         VStack(alignment: .leading, spacing: 14) {
             if intervals.isEmpty {
-                Text("No time recorded on this day.").foregroundStyle(.secondary).frame(height: 60)
+                Text("No time recorded.").foregroundStyle(.secondary).frame(height: 60)
             } else {
                 chart
             }
