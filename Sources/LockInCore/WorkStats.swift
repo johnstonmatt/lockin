@@ -45,12 +45,21 @@ public struct RhythmCell: Identifiable, Sendable {
     public let seconds: Double
 }
 
+extension Calendar {
+    /// The user's calendar with weeks running Monday to Sunday, so a weekend's work closes the week it ends.
+    public static var workWeek: Calendar {
+        var calendar = Calendar.current
+        calendar.firstWeekday = 2
+        return calendar
+    }
+}
+
 /// Read-only aggregations of the work journal. Open intervals count up to `now`; nothing is extrapolated.
 public struct WorkStats: Sendable {
     public let sessions: [WorkLog]
     public let now: Date
     public let calendar: Calendar
-    public init(sessions: [WorkLog], now: Date, calendar: Calendar = .current) {
+    public init(sessions: [WorkLog], now: Date, calendar: Calendar = .workWeek) {
         self.sessions = sessions; self.now = now; self.calendar = calendar
     }
 
