@@ -36,8 +36,11 @@ extension Store {
             return "Lock In is running."
 
         case .start(let hours):
+            let newWeek = week == nil
             try start(hours: hours)
-            return "Started a \(WorkStats.format(journal.hours * 3600)) session."
+            let session = "a \(WorkStats.format(journal.hours * 3600)) session"
+            guard newWeek, let week else { return "Started \(session)." }
+            return "Started a \(WorkStats.format(week.effectiveTarget)) week and \(session)."
 
         case .pause(let reason):
             try pause(reason: reason)

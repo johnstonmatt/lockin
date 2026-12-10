@@ -50,6 +50,8 @@ struct MainView: View {
         .sheet(isPresented: $store.showPause) { PauseView().sheetChrome(store) }
         .sheet(isPresented: $store.showEndSession, onDismiss: { store.presentReview() }) { EndSessionView().sheetChrome(store) }
         .sheet(isPresented: $store.showReview) { DayReviewView().sheetChrome(store) }
+        .sheet(isPresented: $store.showDayOff) { DayOffView().sheetChrome(store) }
+        .sheet(isPresented: $store.showEndWeek) { EndWeekView().sheetChrome(store) }
         // Every button shows the pointing-hand cursor; explicit styles below wrap themselves in .pointer too.
         .buttonStyle(.pointer(.automatic))
         .tint(accent)
@@ -82,6 +84,7 @@ struct Card<Content: View>: View {
 struct FocusView: View {
     @EnvironmentObject var store: Store
     var body: some View {
+        WeekCard()
         if let log = store.workLog {
             Card {
                 let reached = log.targetReached(at: store.now)
