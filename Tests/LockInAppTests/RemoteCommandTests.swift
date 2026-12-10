@@ -173,6 +173,32 @@ final class RemoteCommandTests: StoreTestCase {
         XCTAssertFalse(store.journal.draft.contains { $0.title == "Lost" }, "the journal in memory matches the one on disk")
     }
 
+    @MainActor func testWeekCommands() async throws {
+        let store = makeStore()
+        var reply = await store.perform(.takeDayOff(day: 2, reason: "Holiday"))
+        XCTAssertFalse(reply.ok, "no week yet")
+        reply = await store.perform(.start(hours: 1))
+        XCTAssertEqual(reply.message, "Started a 40h week and a 1h session.")
+        reply = await store.perform(.takeDayOff(day: 5, reason: "Long weekend"))
+        XCTAssertTrue(reply.ok, reply.message)
+        XCTAssertEqual(store.week?.effectiveTarget, 32 * 3600)
+        reply = await store.perform(.endWeek(reason: "Sick"))
+        XCTAssertFalse(reply.ok, "a session is running")
+        reply = await store.perform(.cancelDayOff(day: 5))
+        XCTAssertTrue(reply.ok, reply.message)
+        reply = await store.perform(.end(reason: "Sick"))
+        store.completeReview()
+        reply = await store.perform(.endWeek(reason: nil))
+        XCTAssertFalse(reply.ok)
+        XCTAssertTrue(reply.message.contains("needs a reason"), reply.message)
+        reply = await store.perform(.endWeek(reason: "Sick"))
+        XCTAssertTrue(reply.ok, reply.message)
+        reply = await store.perform(.start(hours: 1))
+        XCTAssertEqual(reply.message, "Started a 40h week and a 1h session.")
+        reply = await store.perform(.start(hours: 1))
+        XCTAssertFalse(reply.ok)
+    }
+
     @MainActor func testPing() async {
         let reply = await makeStore().perform(.ping)
         XCTAssertTrue(reply.ok)

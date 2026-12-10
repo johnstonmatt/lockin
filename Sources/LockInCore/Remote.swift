@@ -21,6 +21,10 @@ public enum RemoteCommand: Codable, Equatable, Sendable {
     case undoBackfill
     /// Records a note on the running session.
     case addEvent(text: String)
+    /// Nil only once the week's target is reached.
+    case endWeek(reason: String?)
+    case takeDayOff(day: Int, reason: String)
+    case cancelDayOff(day: Int)
 
     /// How long the CLI waits for the app's reply. Adding work can import a Linear or GitHub tree first.
     public var replyTimeout: TimeInterval {

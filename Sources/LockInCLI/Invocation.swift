@@ -8,6 +8,7 @@ enum Invocation: Equatable {
     case status(json: Bool)
     case tasks
     case history(count: Int)
+    case week
     /// Counts the break down in the terminal as well as starting it.
     case takeBreak
     case upgrade
@@ -50,6 +51,13 @@ let usage = """
       task done <n>            Check off a task during a session
       task undo <n>            Mark a task not done
       task rm <n>              Remove a task
+
+    Week (starting a session starts one)
+      week                     Work this week against its target, and days off
+      week off <day> <reason>  Take workday 1-5 off, lowering the target by a fifth
+      week on <day>            Work a day you'd taken off after all
+      week end [<reason>]      End the week between sessions; a reason is needed
+                               before its target is reached
 
     Events
       event add <text>         Record something that happened during the session, with the time
@@ -100,6 +108,7 @@ func parse(_ arguments: [String]) throws -> Invocation {
     case "end": return .remote(.end(reason: try single(args, "end", missing: "Say why you're ending early: lockin end <reason>")))
     case "task": return try parseTask(args)
     case "event": return try parseEvent(args)
+    case "week": return try parseWeek(args)
     case "upgrade": try noMore(args, command); return .upgrade
     case "backfill":
         if take(flag: "--undo", from: &args) { try noMore(args, command); return .remote(.undoBackfill) }
@@ -125,6 +134,30 @@ private func parseTask(_ arguments: [String]) throws -> Invocation {
     case "undo", "undone": return .setTaskCompleted(number: try number(args, action), completed: false)
     case "rm", "remove", "delete": return .deleteTask(number: try number(args, action))
     default: throw UsageError("Unknown task action “\(action)”. Use add, a task number, done, undo or rm.")
+    }
+}
+
+private func parseWeek(_ arguments: [String]) throws -> Invocation {
+    var args = arguments
+    guard !args.isEmpty else { return .week }
+    let action = args.removeFirst()
+    func day() throws -> Int {
+        guard !args.isEmpty, let n = Int(args.removeFirst()), (1...WorkWeek.workdays).contains(n) else {
+            throw UsageError("Give the workday's number, 1 to \(WorkWeek.workdays): lockin week \(action) <day>")
+        }
+        return n
+    }
+    switch action {
+    case "off":
+        let n = try day()
+        return .remote(.takeDayOff(day: n, reason: try single(args, "week off \(n)", missing: "Say why: lockin week off \(n) <reason>")))
+    case "on":
+        let n = try day()
+        try noMore(args, "week on \(n)"); return .remote(.cancelDayOff(day: n))
+    case "end":
+        if args.isEmpty { return .remote(.endWeek(reason: nil)) }
+        return .remote(.endWeek(reason: try single(args, "week end", missing: "")))
+    default: throw UsageError("Unknown week action “\(action)”. Use off, on or end.")
     }
 }
 
