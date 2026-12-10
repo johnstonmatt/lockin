@@ -15,7 +15,7 @@ final class WorkStatsTests: XCTestCase {
     func log(_ intervals: [(WorkPhase, Double, Double?)], day: Int = 0, target: Double = 4) -> WorkLog {
         var log = WorkLog(todos: [], targetSeconds: target * 3600, now: at(intervals[0].1, day: day))
         log.intervals = intervals.map { WorkInterval(kind: $0.0, start: at($0.1, day: day), end: $0.2.map { at($0, day: day) }) }
-        if let end = intervals.last?.2 { log.endedAt = at(end, day: day) }
+        if let end = intervals.last?.2 { log.endedAt = at(end, day: day); log.finishedNaturally = true }
         return log
     }
 
@@ -55,6 +55,29 @@ final class WorkStatsTests: XCTestCase {
         XCTAssertEqual(buckets[2].target, 3 * 3600)
         XCTAssertEqual(buckets[3].target, 2 * 3600)
         XCTAssertEqual(stats.buckets(.year, in: stats.range(.year)).count, 12)
+    }
+
+    func testBucketsChartEachSessionOnTheDayItStarted() {
+        // 20:00–05:00 with a 8h target: an hour of overtime after midnight, charted with the target it went past.
+        let overnight = log([(.work, 20, 28), (.overtime, 28, 29)], target: 8)
+        let stats = WorkStats(sessions: [overnight], now: at(12, day: 1), calendar: calendar)
+        let buckets = stats.buckets(.week, in: stats.range(.week))
+        XCTAssertEqual(buckets[2].totals[.work], 8 * 3600)
+        XCTAssertEqual(buckets[2].totals[.overtime], 3600)
+        XCTAssertEqual(buckets[2].target, 8 * 3600)
+        XCTAssertEqual(buckets[3].totals.worked, 0)
+        XCTAssertEqual(stats.totals(in: stats.day(containing: at(12, day: 1))).worked, 5 * 3600, "day totals still split at midnight")
+    }
+
+    func testSessionsEndedEarlyPlanOnlyTheWorkTheyGot() {
+        var early = log([(.work, 9, 9.5), (.pause, 9.5, 10)], target: 8)
+        early.finishedNaturally = false; early.endReason = "Starting a new day"
+        let finished = log([(.work, 11, 13)], target: 2)
+        var open = log([(.work, 14, nil)], target: 3)
+        open.endedAt = nil
+        let stats = WorkStats(sessions: [early, finished, open], now: at(15), calendar: calendar)
+        XCTAssertEqual(stats.planned(early), 1800)
+        XCTAssertEqual(stats.target(in: stats.day(containing: at(9))), 1800 + 2 * 3600 + 3 * 3600)
     }
 
     func testRhythmSplitsWorkAtHourBoundaries() {

@@ -31,6 +31,8 @@ public struct HistoryBucket: Identifiable, Sendable {
     public var id: Date { start }
     public let start: Date
     public let end: Date
+    /// Every phase of the sessions started within the bucket, including time after it ends, so each session's work
+    /// and overtime sit in the same bar as its target.
     public let totals: PhaseTotals
     /// Planned work of sessions started within the bucket.
     public let target: Double
@@ -73,7 +75,14 @@ public struct WorkStats: Sendable {
         PhaseTotals(intervals(in: range), at: now)
     }
     public func target(in range: DateInterval) -> Double {
-        sessions.filter { $0.startedAt >= range.start && $0.startedAt < range.end }.reduce(0) { $0 + $1.targetSeconds }
+        started(in: range).reduce(0) { $0 + planned($1) }
+    }
+    /// A session's target, or only the work it got if it was ended early: ending early drops the rest of the plan.
+    public func planned(_ log: WorkLog) -> Double {
+        log.endedAt != nil && !log.finishedNaturally ? min(log.targetSeconds, log.worked(at: now)) : log.targetSeconds
+    }
+    private func started(in range: DateInterval) -> [WorkLog] {
+        sessions.filter { $0.startedAt >= range.start && $0.startedAt < range.end }
     }
     /// Events recorded within `range`, in time order.
     public func events(in range: DateInterval) -> [SessionEvent] {
@@ -88,7 +97,8 @@ public struct WorkStats: Sendable {
         var start = range.start
         while start < range.end, let next = calendar.date(byAdding: period.bucket, value: 1, to: start) {
             let slice = DateInterval(start: start, end: min(next, range.end))
-            result.append(HistoryBucket(start: start, end: slice.end, totals: totals(in: slice), target: target(in: slice)))
+            let totals = PhaseTotals(started(in: slice).flatMap(\.intervals), at: now)
+            result.append(HistoryBucket(start: start, end: slice.end, totals: totals, target: target(in: slice)))
             start = next
         }
         return result
