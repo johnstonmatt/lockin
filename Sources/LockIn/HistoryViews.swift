@@ -38,7 +38,8 @@ struct HistoryView: View {
                     Text("Plan and start a session on the Focus page. Every minute of work, break and pause is recorded and charted here.").foregroundStyle(.secondary)
                 }
             } else {
-                Summary(stats: stats, period: period, offset: offset, range: range, totals: totals, nounPhrase: nounPhrase)
+                Summary(stats: stats, period: period, offset: offset, range: range, totals: totals, nounPhrase: nounPhrase,
+                        week: period == .week ? week(in: range) : nil)
                 Card {
                     Text(period == .year ? "Hours by month" : "Hours by day").font(.headline)
                     HoursChart(period: period, buckets: buckets) { pinnedDay = $0 }
@@ -71,6 +72,12 @@ struct HistoryView: View {
         }
     }
 
+    /// The week started in `range`, else one running through it: a week can start on the evening before.
+    private func week(in range: DateInterval) -> WorkWeek? {
+        let weeks = store.journal.weeks
+        return weeks.last { range.contains($0.startedAt) }
+            ?? weeks.last { $0.startedAt < range.end && ($0.endedAt ?? store.now) > range.start }
+    }
     /// The pinned day, else today, else the last worked day in the shown period.
     private func focusDay(stats: WorkStats, range: DateInterval) -> Date? {
         if let pinnedDay, range.contains(pinnedDay) { return pinnedDay }
@@ -104,6 +111,7 @@ struct HistoryView: View {
 private struct Summary: View {
     let stats: WorkStats; let period: HistoryPeriod; let offset: Int
     let range: DateInterval; let totals: PhaseTotals; let nounPhrase: String
+    let week: WorkWeek?
     var body: some View {
         let worked = totals.worked
         let target = stats.target(in: range)
@@ -114,7 +122,15 @@ private struct Summary: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Worked \(nounPhrase)").foregroundStyle(.secondary)
                     Text(WorkStats.format(worked)).font(.system(size: 52, weight: .semibold, design: .rounded))
-                    if target > 0 {
+                    if let week {
+                        let weekWorked = week.worked(in: stats.sessions, at: stats.now)
+                        ProgressTrack(fraction: weekWorked / max(week.effectiveTarget, 1)).frame(width: 260)
+                        Text("\(WorkStats.format(weekWorked)) of the week’s \(WorkStats.format(week.effectiveTarget)) target").font(.callout).foregroundStyle(.secondary)
+                        ForEach(week.daysOff, id: \.day) { off in
+                            Label("\(DayOffView.name(off.day)) off: \(off.reason)", systemImage: "sun.max").font(.callout).foregroundStyle(.secondary)
+                        }
+                        Text(Self.status(week)).font(.callout).foregroundStyle(.secondary)
+                    } else if target > 0 {
                         ProgressTrack(fraction: worked / target).frame(width: 260)
                         Text("\(Int((worked / target * 100).rounded()))% of \(WorkStats.format(target)) planned").font(.callout).foregroundStyle(.secondary)
                     }
@@ -138,6 +154,15 @@ private struct Summary: View {
                 }.padding(.top, 6)
             }
         }
+    }
+}
+
+extension Summary {
+    /// "Mon 01:00 – Sat 05:12 · ended early: Sick"
+    static func status(_ week: WorkWeek) -> String {
+        let style = Date.FormatStyle().weekday(.abbreviated).hour().minute()
+        let span = "\(week.startedAt.formatted(style)) – \(week.endedAt?.formatted(style) ?? "now")"
+        return week.endReason.map { "\(span) · ended early: \($0)" } ?? span
     }
 }
 
