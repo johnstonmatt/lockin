@@ -107,6 +107,18 @@ extension Store {
         case .addEvent(let text):
             try addEvent(text)
             return "Recorded “\(text.trimmed)”."
+
+        case .endWeek(let reason):
+            try endWeek(reason: reason)
+            return "Week ended. The next session starts a new one."
+
+        case .takeDayOff(let day, let reason):
+            try takeDayOff(day, reason: reason)
+            return "Day \(day) off. \(weekProgressText ?? "")"
+
+        case .cancelDayOff(let day):
+            try cancelDayOff(day)
+            return "Day \(day) is a workday again. \(weekProgressText ?? "")"
         }
     }
 

@@ -57,6 +57,7 @@ struct Snapshot {
             if log.phase != .break { detail.append("break balance \(WorkStats.format(log.breakBalance(at: asOf)))") }
             if hardcoreActive { detail.append("Hardcore Mode") }
             lines.append(detail.joined(separator: " · "))
+            if let weekLine { lines.append(weekLine) }
             if !appRunning {
                 lines.append("Lock In isn't running, so time stopped counting at \(time(asOf)). Run lockin to reopen it.")
             }
@@ -68,12 +69,42 @@ struct Snapshot {
             }
         } else if reviewPending {
             lines.append("No session running. Your last session is waiting for review in Lock In.")
+            if let weekLine { lines.append(weekLine) }
         } else {
             let count = tasks.count
             lines.append("No session running. Plan: \(WorkStats.format(journal.hours * 3600)) · \(count) task\(count == 1 ? "" : "s").")
+            lines.append(weekLine ?? "No week running. Starting a session starts a \(WorkStats.format(journal.weekTargetHours * 3600)) week.")
             if count > 0 { lines += ["", "Plan"] + taskLines + ["", "Start with: lockin start"] }
             else { lines.append("Add a task with: lockin task add <title>") }
         }
+        return lines.joined(separator: "\n")
+    }
+
+    // MARK: week
+
+    private var week: WorkWeek? { journal.openWeek }
+    private var weekWorked: Double { week?.worked(in: journal.sessions, at: asOf) ?? 0 }
+
+    /// "This week: 22h 34m of 32h · 9h 26m left · day 2 off"
+    var weekLine: String? {
+        guard let week else { return nil }
+        let remaining = week.remaining(in: journal.sessions, at: asOf)
+        var parts = ["This week: \(WorkStats.format(weekWorked)) of \(WorkStats.format(week.effectiveTarget))",
+                     remaining > 0 ? "\(WorkStats.format(remaining)) left" : "target reached"]
+        if !week.daysOff.isEmpty { parts.append("day\(week.daysOff.count == 1 ? "" : "s") \(week.daysOff.map { String($0.day) }.joined(separator: ", ")) off") }
+        return parts.joined(separator: " · ")
+    }
+
+    var weekText: String {
+        guard let week, let weekLine else {
+            return "No week running. Starting a session starts a \(WorkStats.format(journal.weekTargetHours * 3600)) week."
+        }
+        var lines = [weekLine, "Started \(day(week.startedAt)) \(time(week.startedAt))"]
+        if !week.daysOff.isEmpty {
+            lines += ["", "Days off (each takes \(WorkStats.format(week.dayOffSeconds)) from \(WorkStats.format(week.targetSeconds)))"]
+            lines += week.daysOff.map { "  Day \($0.day) (\(WorkWeek.weekdayName(of: $0.day))): \($0.reason)" }
+        }
+        if !appRunning { lines.append("Lock In isn't running, so time stopped counting at \(time(asOf)).") }
         return lines.joined(separator: "\n")
     }
 
@@ -138,6 +169,16 @@ struct Snapshot {
         var tasks: [Task]
         /// All of the running session's events, oldest first. Empty when no session is running.
         var events: [Event]
+        var week: Week?
+        struct Week: Encodable {
+            struct DayOff: Encodable { var day: Int; var reason: String }
+            var startedAt: Date
+            /// After days off.
+            var targetSeconds: Double
+            var workedSeconds: Double
+            var remainingSeconds: Double
+            var daysOff: [DayOff]
+        }
     }
 
     var status: Status {
@@ -151,7 +192,12 @@ struct Snapshot {
             workedSeconds: log?.worked(at: asOf), overtimeSeconds: log?.seconds(.overtime, at: asOf),
             breakBalanceSeconds: log?.breakBalance(at: asOf),
             tasks: tasks.map { Status.Task(title: $0.title, link: $0.linkURL?.absoluteString, completed: $0.completed) },
-            events: (log?.events ?? []).map { Status.Event(at: $0.at, text: $0.text) })
+            events: (log?.events ?? []).map { Status.Event(at: $0.at, text: $0.text) },
+            week: week.map { week in
+                Status.Week(startedAt: week.startedAt, targetSeconds: week.effectiveTarget, workedSeconds: weekWorked,
+                            remainingSeconds: week.remaining(in: journal.sessions, at: asOf),
+                            daysOff: week.daysOff.map { Status.Week.DayOff(day: $0.day, reason: $0.reason) })
+            })
     }
 
     var statusJSON: String {

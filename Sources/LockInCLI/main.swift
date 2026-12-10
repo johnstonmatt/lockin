@@ -13,6 +13,7 @@ func run(_ arguments: [String]) -> Int32 {
             print(json ? snapshot.statusJSON : snapshot.statusText)
         case .tasks: print(try AppClient.snapshot().tasksText)
         case .history(let count): print(try AppClient.snapshot().historyText(count: count))
+        case .week: print(try AppClient.snapshot().weekText)
         case .takeBreak: return try BreakCountdown.run()
         case .upgrade: return try Upgrade.run()
         case .remote(let command): return report(try AppClient.send(command))

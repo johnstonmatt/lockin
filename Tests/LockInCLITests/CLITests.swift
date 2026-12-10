@@ -26,11 +26,18 @@ final class ParseTests: XCTestCase {
         XCTAssertThrowsError(try parse(["event", "add"]))
         XCTAssertThrowsError(try parse(["event", "add", "two", "words"]), "text with spaces must be quoted")
         XCTAssertThrowsError(try parse(["event", "remove", "x"]))
+        XCTAssertEqual(try parse(["week"]), .week)
+        XCTAssertEqual(try parse(["week", "off", "2", "Remembrance Day"]), .remote(.takeDayOff(day: 2, reason: "Remembrance Day")))
+        XCTAssertEqual(try parse(["week", "on", "2"]), .remote(.cancelDayOff(day: 2)))
+        XCTAssertEqual(try parse(["week", "end"]), .remote(.endWeek(reason: nil)))
+        XCTAssertEqual(try parse(["week", "end", "Sick"]), .remote(.endWeek(reason: "Sick")))
     }
     func testUsageErrors() {
         for args in [["pause"], ["pause", "  "], ["end"], ["start", "--hours", "25"], ["start", "--hours"], ["status", "extra"],
                      ["task"], ["task", "add"], ["task", "done", "0"], ["task", "done", "x"], ["task", "0", "x"], ["task", "2"],
                      ["history", "-n", "-1"], ["upgrade", "now"], ["bogus"],
+                     ["week", "off"], ["week", "off", "6", "x"], ["week", "off", "2"], ["week", "on", "x"], ["week", "on", "2", "x"],
+                     ["week", "end", "two", "words"], ["week", "later"],
                      ["task", "add", "Ship it", "--link", "https://linear.app/x/issue/A-1"]] {
             XCTAssertThrowsError(try parse(args), "\(args)")
         }
@@ -52,6 +59,24 @@ final class ReportTests: XCTestCase {
     }
     private func snapshot(_ journal: JournalState, at offset: TimeInterval, locked: Bool = false) -> Snapshot {
         Snapshot(journal: journal, locked: locked, asOf: start.addingTimeInterval(offset), calendar: .utc)
+    }
+
+    func testWeekProgress() throws {
+        var journal = JournalState()
+        journal.weekTargetHours = 36
+        XCTAssertEqual(snapshot(journal, at: 0).weekText, "No week running. Starting a session starts a 36h week.")
+        var session = WorkLog(todos: [], targetSeconds: 8 * 3600, now: start)
+        session.transition(to: .pause, at: start.addingTimeInterval(3 * 3600), reason: "Lunch")
+        journal.sessions = [session]
+        var week = WorkWeek(targetSeconds: 40 * 3600, now: start)
+        try week.takeDayOff(2, reason: "Holiday")
+        journal.weeks = [week]
+        let report = snapshot(journal, at: 4 * 3600)
+        XCTAssertEqual(report.weekLine, "This week: 3h of 32h · 29h left · day 2 off")
+        XCTAssertTrue(report.statusText.contains("This week: 3h of 32h"), report.statusText)
+        XCTAssertTrue(report.weekText.contains("Day 2 (\(WorkWeek.weekdayName(of: 2))): Holiday"), report.weekText)
+        XCTAssertEqual(report.status.week?.remainingSeconds, 29 * 3600)
+        XCTAssertTrue(report.statusJSON.contains(#""days_off""#), report.statusJSON)
     }
 
     func testWorkingStatusAndTaskNumbers() throws {
